@@ -1,4 +1,4 @@
--- REFERENCE MODEL (TP 4)
+-- REFERENCE MODEL (TP3 - the model the course gives you as an example)
 -- raw.orders comes from a JSONL file: one row per order, the whole order kept as a
 -- JSON document in the column "record". Staging does three things:
 --   1. flatten  : OPENJSON turns each JSON field into a column

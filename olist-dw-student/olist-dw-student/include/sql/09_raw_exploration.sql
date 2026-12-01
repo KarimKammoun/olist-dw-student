@@ -2,8 +2,8 @@
    TP2 - Part 5: explore the raw layer  (SSMS, database OlistDW)
    ============================================================================
    Six investigations, each one becoming a cleaning rule in the staging layer (TP3).
-   Fill the result column of the table in docs/TP2_TP3_verification.md with what
-   these queries return on your machine.
+   Read the result of each block and keep the six numbers: they are the answers to
+   Part 5 of the TP2 handout.
    ============================================================================ */
 
 USE OlistDW;

@@ -1,285 +1,229 @@
-# Olist DW - student starter
+# Olist DW — TP1 / TP2 / TP3
 
-Project layout, what is provided, what was completed, and how to run everything.
+Entrepôt de données pour le marketplace **Olist**, construit avec **Apache Airflow**,
+**dbt Core** et **SQL Server Express**, dans un projet **Astro CLI** (Docker).
 
-```
-olist-dw-student/                     <- the Astro project (Dockerfile, dags/, include/)
-  include/data/olist/                 <- the nine source files (112 MB, git-ignored normally)
-  include/sql/raw/*.sql               <- CREATE TABLE for the nine raw tables
-  include/sql/0*.sql                  <- scripts you run by hand in SSMS
-  include/olist_raw/loader.py         <- helpers used by the DAGs (do not modify)
-  dags/load_raw_*.py                  <- one DAG per raw table (9)
-  dags/dbt_olist.py                   <- Cosmos DAG that runs the dbt project
-  dags/dbt/olist/                     <- the dbt project (staging -> intermediate -> marts)
-  cube/                               <- SSAS cube (TP8): MDX calculations and queries
-  tests/dags/                         <- astro dev pytest
-```
+Le projet suit exactement les trois supports du cours :
 
----
-
-## 1. Setup (once)
-
-1. `cp .env.example .env` (it enables the **Test** button and raises the DAG import
-   timeout). Keep `AIRFLOW_CONN_MSSQL_RAW` commented.
-2. `astro dev start` -> open the URL printed by the command (not always 8080).
-3. **Admin > Connections > Add Connection**:
-
-   | Field | `mssql_raw` | `mssql_dbt` |
-   |---|---|---|
-   | Connection Id | `mssql_raw` | `mssql_dbt` |
-   | Connection Type | Microsoft SQL Server | Microsoft SQL Server |
-   | Host | `host.docker.internal` | `host.docker.internal` |
-   | Schema | `OlistDW` | `OlistDW` |
-   | Login | `olist_ingest_login` | `olist_dbt_login` |
-   | Password | (given by the teacher) | (given by the teacher) |
-   | Port | `1433` | `1433` |
-   | Extra | **empty** | **empty** |
-
-   **Test** (green) then **Save**. `astro dev kill` deletes the connections; `stop`/`start`
-   keep them. An `Extra` field that is not empty breaks `create_table`
-   (`connect() got an unexpected keyword argument`).
-4. Trigger **`test_sql_connection`**: its seven tasks must be green.
-5. The nine files must sit in `include/data/olist/` **of the Astro project**
-   (`ls include/data/olist | wc -l` -> 9).
-
----
-
-## 2. What is provided / what was written
-
-| Layer | Provided | Written |
+| Support | Contenu | Ce qu'il produit |
 |---|---|---|
-| raw tables (`include/sql/raw`) | `orders.sql` | the 8 others |
-| loading DAGs (`dags/`) | `load_raw_orders.py`, `test_sql_connection.py`, `dbt_olist.py` | the 8 others |
-| staging models | `stg_orders.sql`, `_sources.yml` | the 8 others + tests |
-| intermediate | - | `int_order_reviews`, `int_order_payments`, `int_orders_enriched`, `int_sales_enriched` |
-| dimensions (marts) | - | `dim_date`, `dim_customers`, `dim_products`, `dim_sellers`, `dim_payment_type`, `dim_order_status` |
-| facts (marts) | - | `fact_sales`, `fact_payments`, `fact_orders` |
-| SCD2 | - | `snapshots/snap_customers.sql` |
-| cube | `cube/README.md` | `cube/README.md` (rewritten step by step), `cube/mdx/calculated_members.mdx`, `cube/mdx/business_questions.mdx`, `include/sql/05_ssas_service_access.sql` |
-| validation | - | `include/sql/06_validate_warehouse_totals.sql` |
-| tests / infra | - | `tests/dags/test_dag_integrity.py` (all 9 tables), `.dockerignore`, `.env.example`, `dbt-sqlserver[pyodbc]` in the Dockerfile |
-
-### The loading pattern (identical for the nine tables)
+| **Installation and Setup Guide** | Docker, Astro, SQL Server, logins, schémas | l'environnement |
+| **TP2 — Data Ingestion with Airflow** | 9 DAGs qui copient les 9 fichiers dans `raw` | la couche **raw** |
+| **TP3 — Dimensional Modeling with dbt** | sources, staging, dimensions, faits, tests | les couches **staging** et **marts** |
 
 ```
-find -> create_table -> truncate_table -> load_to_raw -> check_rows
+Fichiers (CSV / JSON / JSONL / Parquet)
+        │   Airflow  (dags/load_raw_*.py)
+        ▼
+   raw.*            copie fidèle, tout en texte, JSON gardé entier
+        │   dbt     (models/staging/)
+        ▼
+   staging.*        9 vues stg_*  +  4 vues int_*  +  1 table stg_geolocation
+        │   dbt     (models/marts/)
+        ▼
+   marts.*          8 dimensions + 3 tables de faits   <- ce que consomme le cube
 ```
-
-* `find` finds the file in `include/data/olist` (the pattern tolerates a file-name prefix);
-* `create_table` runs `include/sql/raw/<table>.sql` with `SQLExecuteQueryOperator`;
-* `truncate_table` empties the table, so a rerun never duplicates rows;
-* `load_to_raw` reads the file with the reader that matches its format and inserts through
-  `MsSqlHook` (batches of 1,000);
-* `check_rows` compares written vs stored rows and publishes the Asset
-  `olistdw://raw/<table>`; `dbt_olist` starts when the nine Assets are fresh.
-
-| Source file | Format | Reader | Raw table shape | Rows |
-|---|---|---|---|---|
-| `olist_orders_dataset` | JSONL | `read_json_records` | `record` (JSON document) | 99,441 |
-| `olist_order_items_dataset` | Parquet | `read_parquet_as_is` | one column per field | 112,650 |
-| `olist_order_payments_dataset` | JSON | `read_json_records` | `record` (JSON document) | 103,886 |
-| `olist_order_reviews_dataset` | JSON | `read_json_records` | `record` (JSON document) | 99,224 |
-| `olist_customers_dataset` | Parquet | `read_parquet_as_is` | one column per field | 99,441 |
-| `olist_products_dataset` | CSV | `read_csv_as_is` | one column per field | 32,951 |
-| `olist_sellers_dataset` | CSV | `read_csv_as_is` | one column per field | 3,095 |
-| `olist_geolocation_dataset` | Parquet | `read_parquet_as_is` | one column per field | 1,000,163 |
-| `product_category_name_translation` | CSV (BOM) | `read_csv_as_is` | one column per field | 71 |
 
 ---
 
-## 3. Order of work
-
-1. **TP2 - raw layer**: trigger the nine `load_raw_*` DAGs. Check with
-   `include/sql/02_raw_counts_and_audit.sql`.
-2. **TP3a - staging**: `dbt build --select tag:staging`, or trigger `dbt_olist`.
-3. **TP3b - marts**: dimensions then facts (dbt resolves the order through `ref`).
-4. **Validation**: run `include/sql/06_validate_warehouse_totals.sql` in SSMS:
-
-   | KPI | Expected |
-   |---|---|
-   | Sales Amount | 13,591,643.70 |
-   | Freight Amount | 2,251,909.54 |
-   | Payment Value | 16,008,872.12 |
-   | Item Count | 112,650 |
-   | Sales 2016 / 2017 / 2018 | 49,785.92 / 6,155,806.98 / 7,386,050.80 |
-   | Late Rate (delivered orders) | 6.77% (6,534 of 96,478) |
-
-5. **TP7 - SCD2**: `dbt snapshot` is **not** run by Cosmos, it is run by hand.
-   The dbt packages must be installed first, and they must **not** land inside the project
-   that Cosmos hashes (a `dbt_packages/` folder there brings back the
-   `DagBag import timeout`), so the snapshot runs in a throw-away copy:
-
-   ```powershell
-   cd C:\dev\olist-dw-student\olist-dw-student\olist-dw-student
-   astro dev bash
-   ```
-   ```bash
-   # inside the container (DBT_USER / DBT_PASSWORD come from .env)
-   rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap
-   cd /tmp/dbtsnap
-   /usr/local/airflow/dbt_venv/bin/dbt deps     --profiles-dir .
-   /usr/local/airflow/dbt_venv/bin/dbt snapshot --profiles-dir . --target docker --select snap_customers
-   cd / && rm -rf /tmp/dbtsnap
-   exit
-   ```
-
-   Expected: `OK snapshotted staging.snap_customers` then `Done. PASS=1 ERROR=0`,
-   and `SELECT COUNT(*) FROM staging.snap_customers` = 99,441 rows.
-   To prove the SCD2 behaviour run, in this order:
-   1. `include/sql/04_scd2_demo.sql`, **block A only** (as admin): it prints the row,
-      updates the city of the first customer (the value toggles `sousse` / `recife`,
-      so the script can be replayed), and prints `rows_updated = 1`;
-   2. the `dbt snapshot` block above;
-   3. `include/sql/04_scd2_demo.sql`, **block B**: the customer now has **two** rows,
-      one closed (`dbt_valid_to` filled) and one open (`dbt_valid_to` NULL).
-6. **TP8 - cube**: `cube/README.md` (install SSAS from the Developer media, service account
-   grants in `include/sql/05_ssas_service_access.sql`), then paste
-   `cube/mdx/calculated_members.mdx` in the Calculations tab and run
-   `cube/mdx/business_questions.mdx`.
-
-### dbt on Windows (development)
-
-Keep the virtualenv **outside** the dbt project - a `.venv` inside `dags/dbt/olist` is
-hashed by Cosmos on every DAG parse and causes `DagBag import timeout`:
+## 1. Démarrer (une seule fois)
 
 ```powershell
-cd C:\dev
-python -m venv dbt-venv
-C:\dev\dbt-venv\Scripts\Activate.ps1
-pip install "dbt-sqlserver[pyodbc]>=1.10,<2.0"
+cd C:\dev\olist-dw-student\olist-dw-student\olist-dw-student
+Copy-Item .env.example .env
+astro dev start
+```
 
-cd C:\dev\olist-dw-student\olist-dw-student\dags\dbt\olist
-$env:DBT_USER="olist_dbt_login"; $env:DBT_PASSWORD="<password>"; $env:MSSQL_SERVER="localhost"
-dbt deps  --profiles-dir .
-dbt debug --profiles-dir .
-dbt build --profiles-dir .
+Puis dans **http://localhost:8080** → **Admin → Connections → +**, deux connexions
+identiques sauf le login (détail : `docs/02_airflow.md`) :
+
+| Connection Id | Type | Host | Schema | Port | Login | Extra |
+|---|---|---|---|---|---|---|
+| `mssql_raw` | Microsoft SQL Server | `host.docker.internal` | `OlistDW` | `1433` | `olist_ingest_login` | *(vide)* |
+| `mssql_dbt` | Microsoft SQL Server | `host.docker.internal` | `OlistDW` | `1433` | `olist_dbt_login` | *(vide)* |
+
+---
+
+## 2. Le projet, dossier par dossier
+
+| Dossier | Rôle | Doc |
+|---|---|---|
+| `dags/load_raw_*.py` (9) | un DAG par fichier source : `find → create_table → truncate_table → load_to_raw → check_rows` | `docs/02_airflow.md` |
+| `dags/run_all_raw_loads.py` | lance les 9 DAGs en parallèle (mini-défi du TP2) | `docs/02_airflow.md` |
+| `dags/test_sql_connection.py` | 7 tâches de diagnostic de la connexion SQL Server | `docs/02_airflow.md` |
+| `dags/dbt_olist.py` | traduit le projet dbt en DAG (Cosmos), déclenché par les 9 Assets | `docs/02_airflow.md` |
+| `dags/dbt/olist/models/staging/` | 9 `stg_*` (nettoyage + typage) et 4 `int_*` (jointures) | `docs/03_dbt.md` |
+| `dags/dbt/olist/models/marts/` | 8 dimensions + 3 faits, et leurs tests (`_marts.yml`) | `docs/03_dbt.md` |
+| `dags/dbt/olist/tests/` | les 3 tests singuliers (règles métier) | `docs/03_dbt.md` |
+| `include/sql/raw/` | un `CREATE TABLE` par table brute (texte uniquement) | `docs/02_airflow.md` |
+| `include/olist_raw/loader.py` | helpers fournis par le cours — **ne pas modifier** | `docs/02_airflow.md` |
+| `include/sql/` (numéroté) | les scripts SSMS : vérifier, contrôler, diagnostiquer | `docs/04_sql.md` |
+| `docs/` | la documentation de ce projet | `docs/README.md` |
+
+---
+
+## 3. Ordre de travail (et ce que chaque étape doit produire)
+
+### 3.1 TP1 — environnement
+
+`docs/01_installation.md`. À la fin : SQL Server écoute sur `localhost,1433`, la base
+`OlistDW` existe (`raw`, `staging`, `marts`) et les deux logins sont *Enabled*.
+
+### 3.2 TP2 — charger les 9 fichiers
+
+Dans l'UI, déclencher les 9 DAGs `load_raw_*` (ou `run_all_raw_loads`).
+
+```sql
+-- doit renvoyer 9 lignes, toutes "OK"
+USE OlistDW;
+SELECT * FROM (
+    SELECT 'orders' AS t, COUNT(*) AS rows FROM raw.orders
+    UNION ALL SELECT 'order_items',  COUNT(*) FROM raw.order_items
+    UNION ALL SELECT 'payments',     COUNT(*) FROM raw.payments
+    UNION ALL SELECT 'reviews',      COUNT(*) FROM raw.reviews
+    UNION ALL SELECT 'customers',    COUNT(*) FROM raw.customers
+    UNION ALL SELECT 'products',     COUNT(*) FROM raw.products
+    UNION ALL SELECT 'sellers',      COUNT(*) FROM raw.sellers
+    UNION ALL SELECT 'geolocation',  COUNT(*) FROM raw.geolocation
+    UNION ALL SELECT 'category_translation', COUNT(*) FROM raw.category_translation
+) x ORDER BY t;
+```
+
+Les 6 investigations du TP2 (doublons, catégories vides, zip tronqués…) :
+`include/sql/09_raw_exploration.sql`.
+
+### 3.3 TP3 — construire l'entrepôt
+
+```powershell
+cd C:\dev\olist-dw-student\olist-dw-student\olist-dw-student
+astro dev bash
+```
+```bash
+rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && cd /tmp/dbtsnap
+/usr/local/airflow/dbt_venv/bin/dbt deps --profiles-dir . >/dev/null
+/usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
+```
+Attendu : `Done. PASS=114 WARN=0 ERROR=0 SKIP=0 TOTAL=114`.
+
+> Travailler sur une copie (`/tmp/dbtsnap`) évite d'écrire `target/` et `dbt_packages/`
+> dans `dags/`, ce qui casserait le parsing des DAGs par Airflow.
+
+### 3.4 Vérifier que tout est juste
+
+```sql
+USE OlistDW;
+SELECT 'dim_date'      AS objet, COUNT(*) AS lignes, '1 462'   AS attendu FROM marts.dim_date
+UNION ALL SELECT 'dim_customer',  COUNT(*), '96 097'  FROM marts.dim_customer
+UNION ALL SELECT 'dim_customers', COUNT(*), '99 441'  FROM marts.dim_customers
+UNION ALL SELECT 'dim_geography', COUNT(*), '19 016'  FROM marts.dim_geography
+UNION ALL SELECT 'dim_products',  COUNT(*), '32 951'  FROM marts.dim_products
+UNION ALL SELECT 'dim_sellers',   COUNT(*), '3 095'   FROM marts.dim_sellers
+UNION ALL SELECT 'fact_sales',    COUNT(*), '112 650' FROM marts.fact_sales
+UNION ALL SELECT 'fact_payments', COUNT(*), '103 886' FROM marts.fact_payments
+UNION ALL SELECT 'fact_orders',   COUNT(*), '99 441'  FROM marts.fact_orders;
+```
+
+Script complet (idempotent, ne casse jamais sur un objet manquant) :
+`include/sql/07_checkpoint.sql`.
+
+---
+
+## 4. Les modèles dbt (22 au total)
+
+### Staging — 9 `stg_*` + 4 `int_*`
+
+| Modèle | Grain | Règle de nettoyage principale |
+|---|---|---|
+| `stg_orders` | 1 ligne / commande (99 441) | JSONL aplati par `OPENJSON` |
+| `stg_order_items` | 1 ligne / ligne de commande (112 650) | `DECIMAL(12,2)`, dates en `DATETIME2(0)` |
+| `stg_payments` | 1 ligne / paiement (103 886) | JSON aplati, `payment_value` arrondi au centime |
+| `stg_reviews` | 1 ligne / avis (99 224) | score `accepted_values` 1-5 |
+| `stg_customers` | 1 ligne / client (99 441) | `zip5()` : `1037` → `01037` |
+| `stg_products` | 1 ligne / produit (32 951) | fautes `lenght` → `length`, `''` → NULL |
+| `stg_sellers` | 1 ligne / vendeur (3 095) | `zip5()` |
+| `stg_geolocation` | 1 ligne / **préfixe postal** (19 015) | doublons supprimés, lat/lng moyennes — **table** |
+| `stg_category_translation` | 1 ligne / catégorie (71) | PT → EN |
+| `int_order_reviews` | 1 avis par commande | `row_number()` : on garde le plus récent |
+| `int_order_payments` | 1 ligne / commande | `sum`, `count`, `max(installments)` |
+| `int_orders_enriched` | 1 ligne / commande | joint client + avis + paiement + `is_late` |
+| `int_sales_enriched` | 1 ligne / ligne de commande | le grain exact de `fact_sales` |
+
+### Marts — 8 dimensions + 3 faits
+
+| Table | Grain | Lignes | Note |
+|---|---|---|---|
+| `dim_date` | jour | 1 462 | 2016-01-01 → 2019-12-31 + membre *unknown* |
+| `dim_customers` | `customer_id` | 99 441 | la dimension que joignent les faits |
+| `dim_customer` | **personne** (`customer_unique_id`) | **96 097** | exigé par le TP3 : 96 096 personnes + 1 *unknown* |
+| `dim_products` | produit | 32 951 | catégorie traduite |
+| `dim_sellers` | vendeur | 3 095 | |
+| `dim_geography` | préfixe postal | 19 016 | dimension géographique conforme |
+| `dim_payment_type` | type de paiement | 6 | 5 types + *unknown* |
+| `dim_order_status` | statut | 9 | 8 statuts + *unknown*, avec `is_valid_sale` |
+| `fact_sales` | ligne de commande | **112 650** | `price`, `freight_value`, `total_value`, `item_count` |
+| `fact_payments` | paiement | **103 886** | `payment_value`, `payment_installments` |
+| `fact_orders` | commande | **99 441** | 4 clés de date, `is_late`, `delivery_days`, `review_score` |
+
+Toutes les dimensions ont une **clé de substitution** (MD5 de la clé naturelle) et un
+**membre *unknown*** (`-1`) : aucune ligne de fait ne pointe dans le vide.
+
+### Tests — 89
+
+`not_null` et `unique` sur chaque clé, `relationships` des faits vers les dimensions,
+`accepted_values` sur les statuts et les scores, `accepted_range` sur les montants, plus
+**3 tests singuliers** (`tests/`) :
+
+| Test | Ce qu'il prouve |
+|---|---|
+| `assert_fact_sales_matches_staging` | Σ `fact_sales.price` = Σ `stg_order_items.price` (aucun euro créé ni perdu) |
+| `assert_fact_orders_matches_staging` | `fact_orders` = exactement une ligne par commande |
+| `assert_dim_date_calendar_is_correct` | le calendrier est continu et ses clés sont cohérentes |
+
+---
+
+## 5. Commandes du quotidien
+
+```bash
+# tout construire + tester
+dbt build --profiles-dir . --target docker
+
+# un seul modèle, puis ses tests
+dbt run  --select fact_sales --profiles-dir . --target docker
+dbt test --select fact_sales --profiles-dir . --target docker
+
+# lignage et documentation
+dbt docs generate --profiles-dir .
+
+# lister les modèles avec leur schéma et leur matérialisation (livrable du TP3)
+dbt list --resource-type model --output json --profiles-dir . --target docker
+```
+
+```powershell
+# état des conteneurs
+astro dev ps
+astro dev logs --scheduler
 ```
 
 ---
 
-## 4. Design decisions worth knowing
+## 6. Dépannage express
 
-* **raw keeps everything as text** (`NVARCHAR`): no conversion, no cleaning. That is why
-  `price` arrives as `'58.9'` and a zip code `01037` arrives as `'1037'` (the Parquet file
-  had it as an integer). Staging repairs it with `zip5()`.
-* **JSON sources are not flattened in raw**: one column `record` holds the whole document;
-  `OPENJSON` in staging turns it into columns.
-* **`is_late` compares dates, not timestamps.** On the timestamp there are 7,826 late orders
-  (8.11%); on the day there are 6,534 (6.77%), which is the reference value.
-* **`stg_geolocation` is materialized as a table** (the only staging model that is not a
-  view): reducing 1,000,163 rows to 19,015 zip prefixes with a `GROUP BY` would otherwise be
-  re-executed by every model that joins it.
-* **`dim_date` is built from a tally table**, not from `sys.all_objects`: a low-privilege
-  login (`olist_dbt`) only sees its own objects there, which could truncate the calendar.
-  Day-of-week and weekend are computed from the distance to 1900-01-01 (a Monday), so they
-  do not depend on `DATEFIRST`.
-* **`fact_orders` has four date keys**, because the cube relates it to `dim_date` four times.
-* **`dim_date` also exposes `quarter_key` (YYYYQ) and `month_key` (YYYYMM)**: the raw `quarter`
-  and `month` numbers repeat every year, so they cannot key a Date hierarchy in SSAS
-  (all four Januaries would collapse into one member).
-* **Two reference numbers of the course document do not match the source files**, and the
-  warehouse follows the files: `COUNT(DISTINCT order_id)` on `fact_sales` is **98,666**
-  (775 canceled / unavailable orders have no order line; 99,441 is the number of *orders*,
-  i.e. `fact_orders`), and `SUM(payment_installments)` is **296,423** (103,886 payments,
-  max 24 instalments), not 104,634. Section 8 of `06_validate_warehouse_totals.sql`
-  demonstrates both.
-* **Unknown members**: `date_key = -1` and `'unknown'` categories keep measures that would
-  otherwise be lost by an inner join.
-* **Two logins, two purposes**: `olist_ingest` writes `raw` only; `olist_dbt` reads `raw`
-  and writes `staging` + `marts`. Least privilege.
-
----
-
-## 5. Every-day commands
-
-| Command | Effect |
-|---|---|
-| `astro dev start` | start Airflow (read the printed URL) |
-| `astro dev stop` / `start` | keep containers and connections |
-| `astro dev restart` | rebuild after a change in `Dockerfile`, `requirements.txt` or `.env` |
-| `astro dev logs -f` | follow the scheduler logs |
-| `astro dev bash` | shell inside the container (no `-c` option) |
-| `astro dev pytest` | import all DAGs and run `tests/` |
-| `astro dev run config get-value core dagbag_import_timeout` | check a setting |
-| `astro dev kill` | **deletes** containers, the metadata DB and the connections |
-
-`dags/` and `include/` are mounted: a change in a DAG, a `.sql` file or a dbt model is
-picked up in about 30 seconds. No restart needed.
-
----
-
-## 6. Where each part of TP3 is done
-
-`docs/TP3_coverage.md` maps every requirement of the TP3 handout (Parts 1 to 6, the 20
-questions, the checkpoints and the final mini-challenge) to the file that implements it,
-with the proof to attach to the report. The two additions made for TP3 Part 3 are
-`models/marts/dimensions/dim_customer.sql` (one row per person, 96,096 + 1 unknown) and
-`dim_geography.sql` (one row per zip prefix); the singular test asked in Part 5 is
-`tests/assert_fact_sales_matches_staging.sql`, and the fan-out demonstration of Part 4 is
-`include/sql/08_fanout_demo.sql`.
-
----
-
-## 7. Checkpoint
-
-`include/sql/07_checkpoint.sql` answers "is my warehouse complete?" in one run: the nine raw
-tables (with a `MISSING` state instead of an error), the staging/marts objects, the marts row
-counts, the five reference numbers, the two numbers of the course document that do not match
-the source files, the late rate, the TP7 snapshot and the two `dim_date` keys the SSAS cube
-needs. It is safe to run on a half-built database.
-
----
-
-## 8. Disaster recovery
-
-Dropped the database by mistake (`DROP DATABASE OlistDW`)? Nothing is really lost: the nine
-source files, the DAGs and the dbt models are in the repository, so the warehouse is just
-rebuilt by the pipeline.
-
-1. `include/sql/03_recreate_warehouse.sql` in SSMS as admin: it recreates the database, the
-   three schemas, the two users and **all the grants** (including the two permissions the
-   SQL Server adapter needs: `SELECT` on `sys.sql_expression_dependencies` and
-   `VIEW DEFINITION`), then prints the next steps.
-2. If a connection fails afterwards (`mssql_dbt` in particular), run
-   `include/sql/03a_fix_logins.sql`: it recreates both logins with a known password,
-   enables/unlocks them, recreates the users in `OlistDW` and restores the grants.
-   Then keep `.env` and the two Airflow connections in sync with those passwords.
-3. Trigger the 9 `load_raw_*` DAGs in Airflow -> the 9 `raw` tables are reloaded.
-4. `dbt_olist` starts by itself once the 9 assets are refreshed -> 22 models, 69 tests.
-5. Rebuild the snapshot with the TP7 recipe (`dbt snapshot --select snap_customers`).
-6. `include/sql/06_validate_warehouse_totals.sql` -> the five reference numbers.
-
-The Airflow connections are **not** in SQL Server: `mssql_raw` and `mssql_dbt` are untouched
-by a database drop. They only need to be recreated if the Airflow volume was reset
-(`astro dev kill`).
-
----
-
-## 9. Troubleshooting
-
-| Symptom | Cause | Fix |
+| Symptôme | Cause | Correction |
 |---|---|---|
-| `DagBag import timeout for .../dbt_olist.py` | Cosmos hashes every file of the dbt project: a `.venv`, `target/`, `logs/` or `dbt_packages/` inside it, or a project in OneDrive | clean those folders, keep the project **outside** OneDrive, `.dockerignore`, raise `AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT` |
-| `The legacy pyodbc backend was requested, but ... not installed` | dbt-sqlserver >= 1.12 does not install `pyodbc` by default | `dbt-sqlserver[pyodbc]` in the Dockerfile, then `astro dev restart` |
-| `connect() got an unexpected keyword argument 'driver'` | something written in the `Extra` of `mssql_raw` | empty the `Extra` field, save, clear the task |
-| `Login failed for user` (18456) / `Cannot open database` (4060) | Windows-only auth, wrong password, missing user, wrong Schema | see the setup guide, parts B1/B3; Schema = `OlistDW` |
-| `These columns of the file are missing in raw.<table>` | the `.sql` does not match the file | fix the `.sql`, then `DROP TABLE raw.<table>` (`IF NOT EXISTS` never alters an existing table) |
-| `Invalid object name 'staging.snap_customers'` | `dbt snapshot` was never run | run it (TP7, step 5) |
-| `Invalid object name 'OlistDW.raw.<table>'` (208) | the database was recreated (or the schema is empty) and the raw tables were never reloaded | trigger the 9 `load_raw_*` DAGs, then `dbt_olist`. For the snapshot alone, `load_raw_customers` is enough |
-| Airflow test or container `sqlcmd`: timeout / `Connection refused`, and `Get-NetTCPConnection -LocalPort 1433` finds nothing | a **named instance** (SQLEXPRESS01) took a **dynamic port** at the last service start, so nothing listens on 1433 | run `scripts/fix_sql_port.ps1` in an **elevated** PowerShell (`-Instance SQLEXPRESS01 -Port 1433`): it pins IPAll/TcpPort, restarts the service, opens the firewall rule and proves it with `Test-NetConnection`; then `astro dev stop` + `astro dev start` |
-| Airflow test: `Connection refused (111)` / `TDS server unavailable` | the TCP connection reaches the machine but **nothing listens on 1433**: the SQL Server service is stopped, or the named instance fell back to a **dynamic port** after a restart, or TCP/IP is disabled | `Get-Service -Name 'MSSQL*'`; `Get-NetTCPConnection -State Listen \| Where-Object OwningProcess -in (Get-Process sqlservr).Id`; pin the port in SQL Server Configuration Manager (TCP/IP -> IPAll -> TCP Port 1433, Dynamic Ports empty), restart the service |
-| `Login timeout expired (HYT00)` in dbt while `mssql_raw` worked earlier | SQL Server is not reachable any more: service stopped, machine restarted / asleep, or the Express instance changed its dynamic port | `Get-Service -Name 'MSSQL*'`, then from the container `sqlcmd -S host.docker.internal -U olist_dbt_login -P '...' -d OlistDW -C -l 5 -Q "select 1"`; if the named instance uses a dynamic port, pin it to 1433 in SQL Server Configuration Manager |
-| `dbt expects 1 package(s) ... but found only 0` | `dbt_packages/` is not installed | `dbt deps --profiles-dir .` (inside the copy, see TP7) |
-| `Deprecation: MissingArgumentsPropertyInGenericTestDeprecation` | dbt 1.12 prefers `arguments:` in generic tests | warning only, tests still pass |
-| Every SQL login gets `18456` (even with the right password, even `sa`), `is_disabled = 0`, password just set | `SELECT SERVERPROPERTY('IsIntegratedSecurityOnly')` returns **1**: the instance is in **Windows-only** authentication mode, so SQL logins are refused before the password is even checked | `include/sql/03c_enable_mixed_mode.sql`: SSMS -> Properties -> Security -> *SQL Server and Windows Authentication mode*, then `Restart-Service 'MSSQL$SQLEXPRESS01' -Force`; verify the property returns 0 |
-| `Login failed for user` (18456) **even from SSMS** with `localhost,1433` + SQL authentication | the instance answering on 1433 is not the one where the logins were created (`sqlservr` duplicated by a second SQL Server install), or that instance is in **Windows-only** authentication mode | connect with Windows authentication to `localhost,1433` and run `include/sql/03b_identify_instance_and_logins.sql`; it prints the instance, the version, `IsIntegratedSecurityOnly`, the logins and the real 18456 reason |
-| `Login failed for user` (18456) and the reason is not in the Airflow message | 18456 is generic; the real reason (state 8 = wrong password, state 5 = unknown login, state 18 = must change) is only in the SQL Server log | in SSMS: `EXEC sp_readerrorlog 0, 1, N'Login failed';` or *Management > SQL Server Logs*; in PowerShell: `Get-Content 'C:\Program Files\Microsoft SQL Server\MSSQL17.SQLEXPRESS01\MSSQL\Log\ERRORLOG' -Tail 40 \| Select-String 'Login failed'` |
-| `Login failed for user` (18456) **but the port answers** | the login is missing, disabled, locked, or its password differs from the one in `.env` / in the Airflow connection | run `include/sql/03a_fix_logins.sql` (it sets `OlistDbt2026!` / `OlistIngest2026!`), then align `.env` + the two connections + `astro dev restart` |
-| `Login failed for user 'olist_dbt_login'` (18456) after `ALTER LOGIN` | the password in `.env` and in the `mssql_dbt` connection was not updated | update both, `astro dev restart`, `SELECT LOGINPROPERTY('olist_dbt_login','IsLocked')` |
-| From the container: `bash: connect: Network is unreachable`, or `getent hosts host.docker.internal` returns an **IPv6** address (`fdc4:...::254`) or a wrong IPv4 | an `extra_hosts` entry overrides / duplicates the address Docker Desktop writes in `/etc/hosts` | remove `extra_hosts` from `docker-compose.override.yml` (Docker Desktop already provides `192.168.65.254 host.docker.internal`), then `astro dev stop` + `astro dev start` and check `getent hosts host.docker.internal` |
-| `mssql_raw` OK but `mssql_dbt` fails | the two logins are independent: `olist_dbt_login` can be missing, disabled, locked or have another password | run `include/sql/03a_fix_logins.sql` (in `master`), then update the `mssql_dbt` password and `.env` to `OlistDbt2026!` |
-| `Invalid column name 'is_expired'` | `sys.sql_logins` has no such column | use `LOGINPROPERTY(name, 'IsExpired')` |
-| SSAS: `Login failed for user 'NT SERVICE\MSSQLSERVEROLAPService'` | the service account has no SQL login | `include/sql/05_ssas_service_access.sql` |
-| SSAS: `The 'Date' dimension ... is used in multiple relationships` / ambiguous | `fact_orders` has 4 date keys | create 4 roles in the Dimension Usage tab (`cube/README.md` §6) |
-| Red `tcp_port` task while Windows tests pass | firewall or `Host = localhost` | `Host = host.docker.internal` |
-| Port already in use | another service | `astro config set postgres.port 5433` / `api-server.port 8090` |
+| `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- olist-dw-student/olist-dw-student/dags/dbt/olist` |
+| `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
+| `Login failed (18456)` | mot de passe ou login désactivé | `include/sql/03a_fix_logins.sql` |
+| `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/03a_fix_logins.sql` |
+| `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `scripts/fix_sql_port.ps1` (PowerShell **administrateur**) |
+| `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
+| La connexion a disparu de l'UI | `astro dev kill` supprime la base Airflow | recréer les 2 connexions |
+
+Détail complet : `docs/05_depannage.md`.
+
+---
+
+## 7. Ce qui n'est pas dans ce dépôt
+
+Le cube **SSAS** (`cube/`) et le **snapshot SCD2** (`snapshots/snap_customers.sql`) ne
+font pas partie des TP1, TP2 et TP3 : ils sont **rangés mais non utilisés**. Voir
+`RANGER.md`.

@@ -3,9 +3,9 @@
 -- The cube relates fact_orders to this dimension FOUR times (purchase, approved,
 -- delivered to carrier, delivered to customer): that is why fact_orders has four date keys.
 -- date_key is an INT in YYYYMMDD form (-1 when the date is missing): readable and fast to join.
--- quarter_key (YYYYQ) and month_key (YYYYMM) exist for the SSAS cube (TP8): `quarter` (1-4)
--- and `month` (1-12) repeat in every year, so they cannot be the key of a Date hierarchy
--- attribute: SSAS would merge all the January rows of 2016-2019 into one member.
+-- quarter_key (YYYYQ) and month_key (YYYYMM) are the aggregation levels the analysts use.
+-- They exist because `quarter` (1-4) and `month` (1-12) repeat in every year: grouping on
+-- them alone would merge January 2016, 2017, 2018 and 2019 into a single row.
 --
 -- The numbers are generated with a small tally table (10 x 10 x 10 x 10 = 10,000) and NOT
 -- with sys.all_objects: a low-privilege login like olist_dbt only sees its own objects

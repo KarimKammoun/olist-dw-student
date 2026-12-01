@@ -6,12 +6,20 @@
 --       96,096 people + 1 unknown member
 --   dim_customers (one row per customer_id, 99,441) stays as it is: it is the dimension
 --   the facts join, because a fact row only carries a customer_id. This model is the
---   person-level view used to count real customers (and loaded in the cube, TP8).
+--   person-level view used to count real customers.
 --
--- PERFORMANCE: this model reads TABLES (dim_customers, fact_orders, dim_date) only. It
--- deliberately does NOT read int_orders_enriched, which is a view chain over the JSON
--- documents (OPENJSON + review dedup + payment aggregation): grouping 99k rows through
--- that chain takes minutes, while grouping the built facts takes about a second.
+-- HOW THE TWO GRAINS ARE BRIDGED (and the mistake to avoid):
+--   a fact table only stores SURROGATE keys, never natural keys: fact_orders has
+--   customer_key, not customer_id. Joining it on customer_id fails with
+--   "Invalid column name 'customer_id'". dim_customers is the bridge, because it holds
+--   BOTH columns: customer_key (-> fact_orders) and customer_id (-> stg_customers,
+--   hence customer_unique_id, the person).
+--
+-- PERFORMANCE: this model reads TABLES (dim_customers, fact_orders, dim_date) and one
+-- light view over a table (stg_customers). It deliberately does NOT read
+-- int_orders_enriched, which is a view chain over the JSON documents (OPENJSON + review
+-- dedup + payment aggregation): grouping 99k rows through that chain takes minutes,
+-- while grouping the built facts takes about a second.
 -- There is no cycle: nothing else depends on dim_customer.
 with customers as (
 

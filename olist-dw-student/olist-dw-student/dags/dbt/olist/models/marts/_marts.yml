@@ -1,5 +1,12 @@
 version: 2
 
+# dbt 1.10+ requires the parameters of a generic test to be nested under `arguments:`
+#   - dbt_utils.accepted_range:
+#       arguments:
+#         min_value: 0
+# Writing them at the top level still works but logs
+# MissingArgumentsPropertyInGenericTestDeprecation on every parse.
+
 models:
   # ---------------------------------------------------------------- dimensions
   - name: dim_date
