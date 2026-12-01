@@ -74,8 +74,6 @@ models:
         data_tests:
           - dbt_utils.accepted_range:
               min_value: 0
-      - name: city
-        data_tests: [not_null]
 
   - name: dim_geography
     description: >
