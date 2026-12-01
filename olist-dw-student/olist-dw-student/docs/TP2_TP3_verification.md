@@ -210,3 +210,7 @@ Le détail exhaustif (exigence → fichier → preuve, plus les 20 questions) es
 | `fact_orders` | 99 441 | |
 | `dim_customer` (personnes) | 96 096 + 1 = **96 097** | |
 | `dim_geography` | 19 015 + 1 = **19 016** | |
+
+> Si `dbt run` échoue sur `dim_customer` (`Invalid column name 'customer_id'`), lis
+> `docs/dim_customer_debug.md` : la cause est que `fact_orders` ne porte que des clés de
+> substitution (`customer_key`), jamais la clé naturelle. Le pont est `dim_customers`.
