@@ -61,7 +61,7 @@ New-NetFirewallRule -DisplayName "SQL Server 1433 (local + Docker)" `
 
 Ne jamais utiliser `-RemoteAddress Any` : SQL Server resterait exposé au réseau public.
 
-> **Tout ceci est automatisé** par `scripts/fix_sql_port.ps1` (à lancer en administrateur) :
+> **Tout ceci est automatisé** par un script PowerShell (à lancer en administrateur) :
 > port statique, redémarrage du service, règle de pare-feu, puis `Test-NetConnection`.
 
 ### 2.4 Vérifier

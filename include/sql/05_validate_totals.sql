@@ -1,4 +1,4 @@
--- validates the warehouse against the reference numbers of the course (cube/README.md).
+-- validates the warehouse against the reference numbers of the course.
 -- Run in SSMS, as any login that can read marts (or as admin).
 -- Every "expected" value below is the value given by the course files.
 USE OlistDW;

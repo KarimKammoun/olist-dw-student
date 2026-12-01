@@ -8,7 +8,7 @@ Chaque ligne suit le même schéma : **symptôme exact → cause → correction*
 
 | Symptôme | Cause | Correction |
 |---|---|---|
-| `Test-NetConnection` → `TcpTestSucceeded : False` | TCP/IP désactivé, port dynamique, ou service non redémarré | `docs/01_installation.md` §2.1, ou `scripts/fix_sql_port.ps1` |
+| `Test-NetConnection` → `TcpTestSucceeded : False` | TCP/IP désactivé, port dynamique, ou service non redémarré | `docs/01_installation.md` §2.1 |
 | Fonctionne sur Windows, mais `tcp_port` **rouge** dans Docker | pare-feu, ou `localhost` dans la connexion | règle pare-feu §2.3 ; `host.docker.internal` dans l'UI |
 | `Login failed for user '…' (18456)` | mode Windows seul, mot de passe faux, login *Disabled* | `include/sql/91c_enable_mixed_mode.sql`, puis `91a_fix_logins.sql` |
 | `Cannot open database "OlistDW" (4060)` | le login n'a pas d'utilisateur dans la base | `include/sql/91a_fix_logins.sql` |

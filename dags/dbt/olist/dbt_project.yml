@@ -6,8 +6,8 @@ profile: olist
 model-paths: ["models"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
-# no snapshot in TP1/TP2/TP3: snap_customers.sql is kept in archive/dbt/
-# (see RANGER.md). dbt does not warn about a missing folder.
+# TP1/TP2/TP3 use no dbt snapshot. The folder is declared but absent:
+# dbt does not warn about a missing folder.
 snapshot-paths: ["snapshots"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
