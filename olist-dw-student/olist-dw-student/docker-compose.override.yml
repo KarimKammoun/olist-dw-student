@@ -1,8 +1,36 @@
 # SQL Server runs on the Windows host, NOT in Docker.
-# Containers reach it at host.docker.internal (built in on Docker Desktop for Windows/macOS).
+# Containers reach it at host.docker.internal.
+#
+# ---------------------------------------------------------------------------------
+# DO NOT add an extra_hosts entry here.
+#
+# Docker Desktop for Windows (and macOS) already writes the correct IPv4 of the host
+# into the /etc/hosts of every container:
+#     192.168.65.254   host.docker.internal
+# Adding `host.docker.internal:<ip>` puts an extra line BEFORE that one, and getent
+# returns the first match instead of the working address:
+#   - `host.docker.internal:host-gateway` can resolve to an IPv6 host-gateway
+#     (fdc4:f303:...::254) while the container has no IPv6 route:
+#       bash: connect: Network is unreachable
+#       HYT00 Login timeout expired
+#   - a fixed IPv4 that is not the container gateway (172.22.0.1 here) also times out.
+#
+# If host.docker.internal ever stops resolving, the correct value is the default
+# gateway of the container, which is the IPv4 form of the 4 hex bytes in
+# /proc/net/route (`ip` is not installed in the image):
+#       awk 'NR>1 && $2=="00000000" {print $3}' /proc/net/route
+#       010016AC  ->  AC 16 00 01  ->  172.22.0.1
+# and, on Docker Desktop, the 192.168.65.254 entry already present in /etc/hosts.
+# ---------------------------------------------------------------------------------
 services:
   scheduler:
-    extra_hosts:
-      - "host.docker.internal:host-gateway"   # needed on Linux only, harmless elsewhere
-    ports:
-      - "8081:8081"                            # optional: dbt docs served from the container
+    # The 8081:8081 mapping (used to serve `dbt docs` from the container) is OPTIONAL and
+    # breaks `astro dev start` on any machine where 8081 is already taken:
+    #   Bind for 0.0.0.0:8081 failed: port is already allocated
+    # The labs never need it, so it stays commented out. Uncomment only if you really
+    # need the dbt documentation server from inside the container.
+    # ports:
+    #   - "8081:8081"
+    # force the DNS config of the container (harmless, keeps the ordering stable)
+    dns_opt:
+      - ndots:1
