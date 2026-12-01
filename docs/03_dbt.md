@@ -162,11 +162,30 @@ longue, composite, ou changer côté source.
 |---|---|---|---|
 | `fact_sales` | ligne de commande | **112 650** | `price`, `freight_value`, `total_value`, `item_count` |
 | `fact_payments` | paiement | **103 886** | `payment_value`, `payment_installments` |
-| `fact_orders` | commande | **99 441** | `orders_count`, `is_late`, `delivery_days`, `review_score` |
+| `fact_orders` | commande | **99 441** | `item_count`, `sales_amount`, `payment_value`, `delivery_days`, `delay_days`, `is_late`, `review_score`, `orders_count` |
 
 `fact_orders` porte **quatre clés de date** (achat, approbation, remise au transporteur,
 livraison) : c'est une **dimension à rôles multiples** (question 14). Dans le cube, elle est
 reliée quatre fois à `dim_date`.
+
+`fact_orders` est un **accumulating snapshot** : la commande avance par jalons (achetée →
+approuvée → remise au transporteur → livrée) et la ligne est mise à jour à chaque étape.
+
+Les trois mesures demandées par le sujet y sont, avec leur additivité (question 13) :
+
+| Mesure | Additivité | Pourquoi |
+|---|---|---|
+| `sales_amount` | additive | une somme par mois ou par client a un sens |
+| `payment_value` | additive | somme des paiements de la commande |
+| `delay_days` | **non additive** | signé : positif = en retard, négatif = en avance. On ne l'additionne jamais, on en fait une **moyenne** |
+| `item_count`, `orders_count` | additives | ce sont des compteurs |
+| `is_late` | additive | 0/1 : sa somme est le nombre de commandes en retard |
+| `delivery_days`, `review_score` | semi / non additives | jours et notes : on calcule une moyenne, pas une somme |
+
+`sales_amount` et `item_count` sont calculés dans `int_orders_enriched` par un `GROUP BY`
+sur les lignes de commande : **une ligne en entrée, une ligne en sortie**. Joindre
+directement `stg_order_items` dans `fact_orders` aurait recréé le fan-out (112 650 lignes
+au lieu de 99 441).
 
 ### Le piège du grain (questions 12 et 13)
 
@@ -205,9 +224,20 @@ ligne de fait n'est perdue.
 
 ## 6. Les tests (TP3 partie 5)
 
-87 tests : `not_null` et `unique` sur chaque clé, `relationships` des faits vers les
-dimensions, `accepted_values` sur les statuts et les scores, `accepted_range` sur les
-montants, plus **3 tests singuliers**.
+123 tests : `not_null` et `unique` sur chaque clé, **`relationships` (14)** des clés
+étrangères des trois faits vers leurs dimensions, `accepted_values` sur les statuts, les
+scores et le drapeau `is_late`, `accepted_range` sur les montants, les délais et les notes,
+plus **3 tests singuliers**.
+
+| Faits | Clés étrangères testées en `relationships` |
+|---|---|
+| `fact_sales` | `date_key`, `customer_key`, `product_key`, `seller_key`, `order_status_key` |
+| `fact_payments` | `date_key`, `customer_key`, `payment_type_key` |
+| `fact_orders` | les **4** clés de date, `customer_key`, `order_status_key` |
+
+La géographie n'est **pas** une clé directe des faits : elle est atteinte par
+`dim_customers` → `dim_geography` (dimension conforme), ce qui évite une jointure de plus
+dans les faits et donc tout risque de fan-out.
 
 **Générique vs singulier** (question 16) : un test **générique** est réutilisable et déclaré
 dans un YAML avec des arguments (`not_null`, `unique`, `relationships`, `accepted_values`,
@@ -250,7 +280,7 @@ dbt build --profiles-dir . --target docker
 | `PASS` | tests réussis |
 | `ERROR` | test ou modèle en échec |
 | **`SKIP`** | modèle **jamais construit**, parce qu'un test en amont a échoué — c'est le piège : un `SKIP` n'est pas un succès |
-| `Done. PASS=111 ERROR=0 SKIP=0` | l'objectif |
+| `Done. PASS=147 ERROR=0 SKIP=0` | l'objectif |
 
 `dbt docs generate` produit la documentation et le **graphe de lignage** (`dbt docs serve`
 pour l'ouvrir) : `raw` → `stg_*` → `int_*` → `dim_*` → `fact_*`.
@@ -261,8 +291,34 @@ pour l'ouvrir) : `raw` → `stg_*` → `int_*` → `dim_*` → `fact_*`.
 
 | Partie du sujet | Où la réponse est dans le projet |
 |---|---|
-| 1. Sources et staging | `models/staging/_sources.yml`, `stg_*.sql` |
-| 2. Dimensions | `models/marts/dimensions/`, `_marts.yml` |
-| 3. Tables de faits | `models/marts/facts/` |
-| 4. Grain et fan-out | `include/sql/06_fanout_demo.sql`, `tests/assert_*` |
-| 5. Tests | `_staging.yml`, `_marts.yml`, `tests/` |
+| 1. Projet, couches et connexion | `dbt_project.yml`, `profiles.yml` (cibles `dev` / `docker`) |
+| 2. Sources et staging | `models/staging/_sources.yml`, `stg_*.sql`, `_staging.yml` |
+| 3. Dimensions | `models/marts/dimensions/` (8 tables), `_marts.yml` |
+| 4. Faits, grain et fan-out | `models/marts/facts/`, `include/sql/06_fanout_demo.sql`, `tests/assert_*` |
+| 5. Tests, doc et lignage | `_staging.yml`, `_marts.yml`, `tests/`, `dbt docs generate` |
+| 6. dbt depuis Airflow | `dags/dbt_olist.py` (Cosmos, 9 Assets, connexion `mssql_dbt`) |
+
+### Les réponses courtes aux 20 questions du sujet
+
+| # | Question | Réponse en une ligne |
+|---|---|---|
+| 1 | `profiles.yml` vs `dbt_project.yml` | `dbt_project.yml` = *ce qu'est* le projet (chemins, schémas, matérialisations), versionné. `profiles.yml` = *où se connecter* (serveur, base, login), hors du projet versionné |
+| 2 | Pourquoi des variables d'environnement | pour ne jamais écrire un mot de passe dans Git |
+| 3 | Pourquoi `staging_marts` par défaut | dbt préfixe le schéma d'un modèle par le schéma du profil ; la macro `generate_schema_name` rend `marts` tel quel |
+| 4 | `OPENJSON` et `CROSS APPLY` | `OPENJSON` transforme un document JSON en lignes de champs ; `CROSS APPLY` l'applique **par ligne** de `raw.orders`, donc un document = une ligne |
+| 5 | Doublons exacts vs doublons de clé | `DISTINCT`/`ROW_NUMBER()` sur toutes les colonnes = exact ; `ROW_NUMBER() PARTITION BY clé ORDER BY date` = une ligne par clé, on garde la plus récente |
+| 6 | `TRY_CAST` sur une valeur invalide | renvoie `NULL`, en silence : c'est pour cela qu'on teste `not_null` sur la clé, sinon des lignes disparaissent sans bruit |
+| 7 | `DECIMAL(12,2)` vs `FLOAT` | `FLOAT` est binaire (0,1 n'existe pas) : sur des millions de lignes la somme dérive. `DECIMAL` est exact et arrondi au centime |
+| 8 | Clé de substitution | un entier/MD5 stable, indépendant de la source, qui gère les changements d'attributs ; un `IDENTITY` dépend de l'ordre d'insertion et casse au rechargement |
+| 9 | Combien de clients | `customer_id` = une commande (99 441) ; `customer_unique_id` = une **personne** → 96 096 |
+| 10 | Pourquoi générer les dates | pour avoir **tous** les jours (même sans vente), un membre *unknown* et des hiérarchies prêtes à l'emploi |
+| 11 | Réduire la géolocalisation | `GROUP BY` sur le préfixe postal + moyenne lat/lng, après suppression des 261 831 doublons ; on perd les points individuels |
+| 12 | Pourquoi le total joint est plus petit | la jointure ne garde que les paiements qui ont une ligne de commande (111 612 lignes au lieu de 103 886) : du **fan-out** |
+| 13 | Additivité | cf. le tableau de la section 5 |
+| 14 | Quatre clés de date | dimension à **rôles multiples** : une même `dim_date` reliée quatre fois, une par jalon |
+| 15 | `LEFT JOIN` + *unknown* | un `INNER JOIN` supprimerait les lignes sans correspondance et fausserait les totaux |
+| 16 | Générique vs singulier | générique = déclaré en YAML, réutilisable ; singulier = un `.sql` qui renvoie les lignes en échec |
+| 17 | Le risque des tests après coup | les tables existent avant d'être validées ; on réduit le risque avec `TestBehavior.AFTER_EACH` (Cosmos teste chaque modèle juste après son `run`) |
+| 18 | Comment Cosmos ordonne | il lit le `manifest` dbt : `ref()` et `source()` donnent le graphe, chaque nœud devient une tâche |
+| 19 | Pourquoi un Asset | il déclenche dbt **quand les données sont prêtes**, quelle que soit l'heure, au lieu d'un horaire fixe qui tourne parfois sur du vide |
+| 20 | Pourquoi deux connexions | moindre privilège : `olist_ingest_login` écrit dans `raw`, `olist_dbt_login` ne lit que `raw` et n'écrit que dans `staging`/`marts` |

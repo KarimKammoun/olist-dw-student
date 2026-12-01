@@ -3,6 +3,11 @@
 -- Measures: item price, freight, total. Dimensions: date (purchase), customer, product,
 -- seller, order status. The "distinct order count" measure of the cube is computed as a
 -- distinct count of order_id (a degenerate dimension kept on the fact).
+--
+-- Geography is NOT a key of this fact, on purpose: the customer's zip prefix is already
+-- reachable through dim_customers -> dim_geography (conformed dimension), and joining
+-- dim_geography directly here would need a zip prefix that int_sales_enriched does not
+-- expose. Use dim_customers.geo_state / geo_city, or the geography of the seller.
 with sales as (
 
     select * from {{ ref('int_sales_enriched') }}
