@@ -8,27 +8,39 @@
 --   the facts join, because a fact row only carries a customer_id. This model is the
 --   person-level view used to count real customers (and loaded in the cube, TP8).
 --
--- PERFORMANCE: this model reads TABLES (fact_orders, dim_date) and one light view over
--- a table (stg_customers). It deliberately does NOT read int_orders_enriched, which is
--- a view chain over the JSON documents (OPENJSON + review dedup + payment aggregation):
--- grouping 99k rows through that chain takes minutes, while grouping the built facts
--- takes about a second. There is no cycle: nothing else depends on dim_customer.
+-- PERFORMANCE: this model reads TABLES (dim_customers, fact_orders, dim_date) only. It
+-- deliberately does NOT read int_orders_enriched, which is a view chain over the JSON
+-- documents (OPENJSON + review dedup + payment aggregation): grouping 99k rows through
+-- that chain takes minutes, while grouping the built facts takes about a second.
+-- There is no cycle: nothing else depends on dim_customer.
 with customers as (
+
+    -- dim_customers is the bridge between the two grains:
+    --   customer_key  -> the fact (fact_orders carries customer_key, not customer_id)
+    --   customer_id   -> the customer_unique_id of the person
+    select
+        customer_key,
+        customer_id,
+        city,
+        state
+    from {{ ref('dim_customers') }}
+
+),
+
+person_keys as (
 
     select
         customer_id,
-        customer_unique_id,
-        zip_code_prefix,
-        city,
-        state
+        customer_unique_id
     from {{ ref('stg_customers') }}
+    where customer_unique_id is not null
 
 ),
 
 orders as (
 
     select
-        o.customer_id,
+        o.customer_key,
         -- date_key = -1 is the "unknown" member of dim_date: it must not become the
         -- first order date of a person (1900-01-01)
         case when d.date_key = -1 then null else d.full_date end as purchase_date
@@ -37,21 +49,36 @@ orders as (
 
 ),
 
+joined as (
+
+    select
+        p.customer_unique_id,
+        c.customer_key,
+        c.customer_id,
+        c.city,
+        c.state,
+        o.purchase_date
+    from customers c
+    join person_keys p on p.customer_id = c.customer_id
+    left join orders  o on o.customer_key = c.customer_key
+
+),
+
 per_person as (
 
     select
-        c.customer_unique_id,
+        customer_unique_id,
         -- a person may have several customer_ids: keep one for traceability
-        max(c.customer_id)      as sample_customer_id,
-        max(c.zip_code_prefix)  as zip_code_prefix,
-        max(c.city)             as city,
-        max(c.state)            as state,
-        count(o.customer_id)    as order_count,
-        min(o.purchase_date)    as first_order_date,
-        max(o.purchase_date)    as last_order_date
-    from customers c
-    left join orders o on o.customer_id = c.customer_id
-    group by c.customer_unique_id
+        max(customer_id)        as sample_customer_id,
+        max(customer_key)       as sample_customer_key,
+        max(city)               as city,
+        max(state)              as state,
+        count(distinct customer_id) as customer_id_count,
+        count(purchase_date)    as order_count,
+        min(purchase_date)      as first_order_date,
+        max(purchase_date)      as last_order_date
+    from joined
+    group by customer_unique_id
 
 )
 
@@ -59,9 +86,10 @@ select
     {{ surrogate_key(['customer_unique_id']) }} as customer_person_key,
     customer_unique_id,
     sample_customer_id,
-    zip_code_prefix,
+    sample_customer_key,
     city,
     state,
+    customer_id_count,
     order_count,
     first_order_date,
     last_order_date
@@ -74,9 +102,10 @@ select
     '-1'                        as customer_person_key,
     'unknown'                   as customer_unique_id,
     'unknown'                   as sample_customer_id,
-    null                        as zip_code_prefix,
+    'unknown'                   as sample_customer_key,
     'unknown'                   as city,
     'unknown'                   as state,
+    0                           as customer_id_count,
     0                           as order_count,
     cast('1900-01-01' as date)  as first_order_date,
     cast('1900-01-01' as date)  as last_order_date

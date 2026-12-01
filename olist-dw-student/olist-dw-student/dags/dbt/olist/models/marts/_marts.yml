@@ -73,7 +73,8 @@ models:
       - name: order_count
         data_tests:
           - dbt_utils.accepted_range:
-              min_value: 0
+              arguments:
+                min_value: 0
 
   - name: dim_geography
     description: >
@@ -106,14 +107,17 @@ models:
           # rejects with "Create View or Function failed because no column name was
           # specified for column 1" (4511). accepted_range uses "select *" and works.
           - dbt_utils.accepted_range:
-              min_value: 0
+              arguments:
+                min_value: 0
       - name: freight_value
         data_tests:
           - dbt_utils.accepted_range:
-              min_value: 0
+              arguments:
+                min_value: 0
     data_tests:
       - dbt_utils.unique_combination_of_columns:
-          combination_of_columns: ['order_id', 'order_item_id']
+          arguments:
+            combination_of_columns: ['order_id', 'order_item_id']
 
   - name: fact_payments
     description: Grain = one payment (103,886 rows). Payment Value = 16,008,872.12.
@@ -124,7 +128,8 @@ models:
         data_tests: [not_null]
     data_tests:
       - dbt_utils.unique_combination_of_columns:
-          combination_of_columns: ['order_id', 'payment_sequential']
+          arguments:
+            combination_of_columns: ['order_id', 'payment_sequential']
 
   - name: fact_orders
     description: >
