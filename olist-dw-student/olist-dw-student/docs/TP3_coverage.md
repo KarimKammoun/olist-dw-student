@@ -94,6 +94,22 @@ La jointure **duplique** (une commande à 3 lignes triple ses paiements) et **su
 grand » : il ne veut rien dire. C'est pourquoi `fact_sales` et `fact_payments` ne sont
 **jamais** jointes l'une à l'autre.
 
+### Les tests singuliers (5 au total)
+
+| Fichier | Ce qu'il prouve |
+|---|---|
+| `assert_fact_sales_matches_staging.sql` | Σ `fact_sales.price` = Σ `stg_order_items.price` (aucun euro créé ni perdu) |
+| `assert_fact_orders_matches_staging.sql` | `fact_orders` = **une** ligne par commande, aucune perdue ni dupliquée |
+| `assert_dim_date_calendar_is_correct.sql` | le calendrier est **continu** (1 461 jours, 2016-01-01 → 2019-12-31), sans doublon, et `month_key` / `quarter_key` / `day_of_month` / `is_weekend` sont **cohérents avec la date** |
+
+> Piège rencontré et corrigé : `unique` sur `month_key` / `quarter_key` de `dim_date`
+> **ne peut pas** passer, parce que le grain de cette table est le **jour** : une clé de
+> mois apparaît une fois par jour de ce mois (48 mois × ~30 jours = 1 461 lignes, et le
+> test échouait avec 48 résultats). Seule la clé primaire (`date_key`) doit être unique.
+> Ce qui doit être vrai pour les clés de période, c'est qu'elles ne sont **jamais NULL**
+> (`not_null`) et qu'elles sont **calculées correctement** — ce que vérifie le test
+> singulier ci-dessus.
+
 ### Le test singulier demandé
 
 `tests/assert_fact_sales_matches_staging.sql` : il échoue si la somme des lignes de

@@ -7,12 +7,15 @@ models:
     columns:
       - name: date_key
         data_tests: [not_null, unique]
-      # quarter (1-4) and month (1-12) repeat in every year, so the SSAS Date hierarchy
-      # (TP8) needs the composite keys below: unique inside the whole calendar.
+      # quarter_key (YYYYQ) and month_key (YYYYMM) are NOT unique: the grain of this
+      # table is the DAY, so a month key appears once per day of that month (48 months
+      # x ~30 days). Declaring them "unique" was a modelling mistake: only the primary
+      # key of the table must be unique. What must be true is that they are never NULL
+      # (a fact must always find its period) and that the DATE produces them correctly.
       - name: quarter_key
-        data_tests: [not_null, unique]
+        data_tests: [not_null]
       - name: month_key
-        data_tests: [not_null, unique]
+        data_tests: [not_null]
 
   - name: dim_customers
     description: >
