@@ -1,0 +1,26 @@
+# --- Python / outils -------------------------------------------------------
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+airflow_settings.yaml.local
+
+# --- dbt ---------------------------------------------------------------
+dags/dbt/olist/target/
+dags/dbt/olist/logs/
+dags/dbt/olist/dbt_packages/
+dags/dbt/olist/.user.yml
+dags/dbt/olist/package-lock.yml
+
+# --- Airflow / Astro ---------------------------------------------------
+.astro/
+
+# --- SSAS : sorties de build -------------------------------------------
+cube/**/bin/
+cube/**/obj/
+
+# --- donnees : les 9 fichiers du TP2 sont versionnes (include/data/olist/),
+#     seuls les rejets d'ingestion restent ignores.
+include/rejects/*.csv

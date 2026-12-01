@@ -1,0 +1,29 @@
+# Fichiers qui ne doivent PAS entrer dans l'image Docker.
+# Sans ce fichier, un .venv / target / .git dans dags/ est copie dans l'image ET
+# hache par Cosmos a chaque parsing des DAGs (cause du "DagBag import timeout").
+
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+
+dags/dbt/olist/target
+dags/dbt/olist/logs
+dags/dbt/olist/dbt_packages
+dags/dbt/olist/.user.yml
+dags/dbt/olist/package-lock.yml
+
+# pas utiles dans le conteneur
+.astro
+.git
+.idea
+.vscode
+tests
+docs
+archive
+cube
+RANGER.md
+*.pdf
+*.log
