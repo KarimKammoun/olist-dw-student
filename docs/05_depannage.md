@@ -4,6 +4,56 @@ Chaque ligne suit le même schéma : **symptôme exact → cause → correction*
 
 ---
 
+## 0. Docker et la construction de l'image
+
+| Symptôme | Cause | Correction |
+|---|---|---|
+| `failed to authorize: … TLS handshake timeout` sur `astrocrpublic.azurecr.io` | l'image de base Astro vient d'un registre **distant** : Docker doit le joindre. Réseau lent, VPN, proxy d'entreprise ou antivirus qui inspecte le TLS | relancer `astro dev restart` (§0.1) ; si ça se répète, suivre §0.2 |
+| `failed to solve: … i/o timeout` ou `connection reset` sur un `apt-get` ou un `pip install` | même cause, sur un autre serveur (Debian, PyPI, Microsoft) | relancer ; au 3ᵉ échec, changer de réseau (partage de connexion) |
+| `port is already allocated` | un conteneur tourne déjà sur 8080 | `astro dev stop`, ou fermer ce qui occupe le port |
+| Le build repart de zéro à chaque `restart` | `--no-cache`, ou fichier modifié tôt dans le `Dockerfile` | ne pas mettre `--no-cache` ; l'ordre des couches est déjà optimisé |
+
+### 0.1 Le premier réflexe (suffit dans la majorité des cas)
+
+```powershell
+cd C:\dev\olist-dw-student
+astro dev restart
+```
+
+Le téléchargement de l'image de base est un **`docker pull`** : Docker garde ce qu'il a déjà
+téléchargé, donc une relance reprend où elle s'était arrêtée. Deux ou trois tentatives
+viennent à bout d'un `TLS handshake timeout`.
+
+Si tu veux le faire à la main, hors d'Astro :
+
+```powershell
+docker pull astrocrpublic.azurecr.io/runtime:3.1-24-base
+```
+
+Attendu : `Status: Downloaded newer image` (ou `Image is up to date`). Une fois cette ligne
+obtenue, `astro dev restart` n'a plus besoin du réseau.
+
+### 0.2 Si le blocage persiste
+
+1. **Redémarrer Docker Desktop** (icône de la baleine → *Restart*), puis réessayer.
+2. **Changer de réseau** : partage de connexion du téléphone (`TLS handshake timeout` vient
+   très souvent d'un Wi-Fi d'entreprise ou d'un proxy).
+3. **Vérifier le proxy** : `docker info | findstr -i proxy`. S'il y a un proxy, Docker
+   Desktop doit être configuré dans *Settings → Resources → Proxies*.
+4. **Antivirus / pare-feu** : Avast, Kaspersky et certains filtres web d'entreprise cassent
+   le TLS vers `*.azurecr.io`. Test : désactiver temporairement l'inspection HTTPS.
+
+> **Ce n'est jamais un problème du projet.** Le dépôt ne fait que demander l'image
+> `runtime:3.1-24-base` fournie par Astronomer. Aucun fichier du dépôt n'entre en jeu
+> avant l'étape 4 du `Dockerfile`.
+
+### 0.3 Ne pas « réparer » avec `kill`
+
+`astro dev kill` ne résout pas un problème de téléchargement d'image, et il **supprime la
+base Airflow**, donc les connexions `mssql_raw` et `mssql_dbt` (à recréer ensuite).
+
+---
+
 ## 1. Connexion à SQL Server
 
 | Symptôme | Cause | Correction |

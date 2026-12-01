@@ -211,6 +211,7 @@ astro dev logs --scheduler
 
 | Symptôme | Cause | Correction |
 |---|---|---|
+| `TLS handshake timeout` sur `astrocrpublic.azurecr.io` | Docker n'arrive pas au registre distant (réseau, VPN, antivirus) | relancer `astro dev restart` ; sinon `docs/05_depannage.md` §0 |
 | `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` |
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
 | `Login failed (18456)` | mot de passe ou login désactivé | `include/sql/91a_fix_logins.sql` |
