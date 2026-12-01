@@ -178,6 +178,43 @@ Le détail exhaustif (exigence → fichier → preuve, plus les 20 questions) es
 
 ---
 
+# 3.3 Garder tes fichiers synchronisés avec le dépôt (piège vécu)
+
+Symptôme rencontré :
+
+```text
+Invalid column name 'month_key'. (207)   -- test not_null_dim_date_month_key
+Invalid column name 'quarter_key'. (207) -- test not_null_dim_date_quarter_key
+```
+
+Cause : la **définition des tests** (`_marts.yml`) venait d'être récupérée à jour, mais
+`dim_date.sql` était resté l'ancienne version locale, qui ne créait pas encore
+`quarter_key` / `month_key`. dbt testait donc des colonnes inexistantes. Aucun bug de
+modèle : seulement une copie locale incomplète.
+
+**Diagnostic** (montre exactement les fichiers qui divergent) :
+
+```powershell
+cd C:\dev\olist-dw-student
+git fetch origin
+git diff --stat origin/arena/cd901bc6-olist-dw-student -- olist-dw-student/olist-dw-student/dags/dbt/olist
+```
+
+**Correction** : resynchroniser **tout** le projet dbt d'un coup (les fichiers suivis par
+Git seulement — `.env`, qui contient les secrets, n'est pas dans le dépôt et n'est jamais
+touché) :
+
+```powershell
+Copy-Item -Recurse olist-dw-student\olist-dw-student\dags\dbt\olist "$HOME\dbtsnap_backup_$(Get-Date -Format yyyyMMdd_HHmmss)"
+git checkout origin/arena/cd901bc6-olist-dw-student -- olist-dw-student/olist-dw-student/dags/dbt/olist
+```
+
+Règle à retenir pour la suite : quand un `dbt build` échoue sur une colonne qui *devrait*
+exister, comparer d'abord les fichiers locaux avec le dépôt (`git diff --stat`) avant de
+chercher une erreur SQL.
+
+---
+
 # 4. Tableaux à remplir (recopiés des sujets)
 
 ## 4.1 TP2 Partie 1 — « Record your results »
