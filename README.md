@@ -104,7 +104,7 @@ rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && c
 /usr/local/airflow/dbt_venv/bin/dbt deps --profiles-dir . >/dev/null
 /usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
 ```
-Attendu : `Done. PASS=111 WARN=0 ERROR=0 SKIP=0 TOTAL=111` (24 modèles + 87 tests).
+Attendu : `Done. PASS=147 WARN=0 ERROR=0 SKIP=0 TOTAL=147` (24 modèles + 123 tests).
 
 > Travailler sur une copie (`/tmp/dbtsnap`) évite d'écrire `target/` et `dbt_packages/`
 > dans `dags/`, ce qui casserait le parsing des DAGs par Airflow.

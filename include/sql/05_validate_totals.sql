@@ -56,12 +56,24 @@ GO
 
 PRINT '--- 4. Late rate (expected 6.77% = 6,534 / 96,478) ---------------------';
 SELECT SUM(CASE WHEN s.order_status = 'delivered' THEN 1 ELSE 0 END)          AS delivered_orders,
+       -- delay_days is SIGNED: average only, never a sum
+       CAST(AVG(CAST(f.delay_days AS DECIMAL(10, 2))) AS DECIMAL(10, 2))      AS avg_delay_days,
        SUM(CASE WHEN s.order_status = 'delivered' THEN f.is_late ELSE 0 END)  AS late_orders,
        CAST(100.0 * SUM(CASE WHEN s.order_status = 'delivered' THEN f.is_late ELSE 0 END)
             / NULLIF(SUM(CASE WHEN s.order_status = 'delivered' THEN 1 ELSE 0 END), 0)
             AS DECIMAL(6, 2))                                                 AS late_rate_pct
 FROM marts.fact_orders f
 JOIN marts.dim_order_status s ON s.order_status_key = f.order_status_key;
+GO
+
+-- The order-level measures of fact_orders must add up to the line-level fact:
+-- SUM(sales_amount) over fact_orders = SUM(price) over fact_sales (freight excluded).
+PRINT '--- 4b. sales_amount of fact_orders = price of fact_sales (13,591,643.70) ---';
+SELECT CAST((SELECT SUM(sales_amount) FROM marts.fact_orders) AS DECIMAL(12, 2)) AS orders_sales_amount,
+       CAST((SELECT SUM(price)        FROM marts.fact_sales)  AS DECIMAL(12, 2)) AS lines_price,
+       CASE WHEN (SELECT SUM(sales_amount) FROM marts.fact_orders)
+               = (SELECT SUM(price)        FROM marts.fact_sales)
+            THEN 'OK' ELSE 'MISMATCH' END                                        AS check_result;
 GO
 
 PRINT '--- 5. Payment Value per type (credit_card 12,511,046 / boleto 3,474,132 ...) ---';

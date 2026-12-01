@@ -67,7 +67,16 @@ models:
       - name: order_status_key
         data_tests: [not_null, unique]
       - name: order_status
-        data_tests: [not_null, unique]
+        data_tests:
+          - not_null
+          - unique
+          # TP3 Part 5 asks for "accepted values: order status". The 8 statuses of
+          # the source plus the unknown member: anything else is a new value that
+          # nobody modelled, and it must fail the build instead of landing silently.
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'shipped', 'canceled', 'unavailable',
+                         'invoiced', 'processing', 'created', 'approved', 'unknown']
 
   # ------------------------------------------------- TP3 Part 3: person dimension
   - name: dim_customer
@@ -89,7 +98,9 @@ models:
   - name: dim_geography
     description: >
       TP3 Part 3 - one row per zip code prefix (19,015 + 1 unknown), with the averaged
-      latitude/longitude. Conformed geography dimension shared by the facts.
+      latitude/longitude. Conformed geography dimension: the facts reach it through
+      dim_customers (geo_city / geo_state), so they never join it directly and the
+      totals cannot fan out.
     columns:
       - name: geography_key
         data_tests: [not_null, unique]
@@ -103,12 +114,50 @@ models:
 
   # --------------------------------------------------------------------- facts
   - name: fact_sales
-    description: Grain = one order line (112,650 rows). Sales Amount = 13,591,643.70.
+    description: >-
+      Grain = one order line (112,650 rows). Sales Amount = 13,591,643.70.
+      Dimensions: purchase date, customer, product, seller, order status.
     columns:
       - name: order_id
         data_tests: [not_null]
-      - name: date_key
+      - name: order_item_id
         data_tests: [not_null]
+      # every foreign key, tested not_null AND towards its dimension (TP3 Part 5)
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_key
+      - name: seller_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_key
+      - name: order_status_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_order_status')
+                field: order_status_key
       - name: price
         data_tests:
           - not_null
@@ -130,10 +179,36 @@ models:
             combination_of_columns: ['order_id', 'order_item_id']
 
   - name: fact_payments
-    description: Grain = one payment (103,886 rows). Payment Value = 16,008,872.12.
+    description: >-
+      Grain = one payment (103,886 rows). Payment Value = 16,008,872.12.
+      Dimensions: purchase date, customer, payment type. Geography comes through
+      dim_customers (geo_city / geo_state), the conformed dimension.
     columns:
       - name: order_id
         data_tests: [not_null]
+      - name: payment_sequential
+        data_tests: [not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: payment_type_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_payment_type')
+                field: payment_type_key
       - name: payment_value
         data_tests: [not_null]
     data_tests:
@@ -142,14 +217,97 @@ models:
             combination_of_columns: ['order_id', 'payment_sequential']
 
   - name: fact_orders
-    description: >
-      Grain = one order (99,441 rows). Late orders = 6,534 of 96,478 delivered (6.77%).
-      Four date keys: the cube relates it to dim_date four times.
+    description: >-
+      Grain = one order (99,441 rows), accumulating snapshot. Late orders = 6,534 of
+      96,478 delivered (6.77%). Four date keys: the cube relates it to dim_date four
+      times (role-playing dimension). Measures: item_count, sales_amount,
+      payment_value, delivery_days, delay_days, is_late, review_score, orders_count.
     columns:
       - name: order_id
         data_tests: [not_null, unique]
+      # The four role-playing date keys of TP3 Part 4.
+      # Only the PURCHASE date is not_null: it is the one date every order has.
+      # A cancelled order has no carrier/delivery date, so those keys legitimately
+      # hold the unknown member (-1) and the relationships test keeps them in range.
       - name: purchase_date_key
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: approved_date_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: delivered_carrier_date_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: delivered_customer_date_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: order_status_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_order_status')
+                field: order_status_key
+      # ---- measures
+      - name: sales_amount
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: payment_value
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: item_count
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: orders_count
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1]
+      # delay_days is SIGNED (negative = early). Measured on the source:
+      # min -147 (delivered 147 days early), max 188 (188 days late), mean -11.9.
+      # The bounds below catch a joined/computed column going wrong, not real data.
+      - name: delay_days
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -200
+                max_value: 200
+      - name: review_score
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5
       - name: is_late
         data_tests:
           - not_null
