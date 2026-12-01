@@ -59,10 +59,7 @@ identiques sauf le login (détail : `docs/02_airflow.md`) :
 | `include/olist_raw/loader.py` | helpers fournis par le cours — **ne pas modifier** | `docs/02_airflow.md` |
 | `include/data/olist/` | les **9 fichiers sources** du TP2 (versionnés : rien à télécharger) | `docs/02_airflow.md` |
 | `include/sql/` (numéroté) | les scripts SSMS : vérifier, contrôler, diagnostiquer | `docs/04_sql.md` |
-| `include/sql/archive/` | les scripts des autres séances (SCD2, SSAS) — non utilisés | `RANGER.md` |
-| `cube/` | le cube SSAS — non demandé par TP1-3 | `RANGER.md` |
-| `archive/dbt/` | le snapshot SCD2 — non demandé par TP1-TP3 | `RANGER.md` |
-| `docs/` | la documentation de ce projet | `docs/README.md` |
+| `docs/` | les 5 guides, dans l'ordre où on en a besoin | `docs/01_installation.md` → `05_depannage.md` |
 
 ---
 
@@ -218,7 +215,7 @@ astro dev logs --scheduler
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
 | `Login failed (18456)` | mot de passe ou login désactivé | `include/sql/91a_fix_logins.sql` |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
-| `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `scripts/fix_sql_port.ps1` (PowerShell **administrateur**) |
+| `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |
 | `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
 | La connexion a disparu de l'UI | `astro dev kill` supprime la base Airflow | recréer les 2 connexions |
 
@@ -226,8 +223,23 @@ Détail complet : `docs/05_depannage.md`.
 
 ---
 
-## 7. Ce qui n'est pas dans ce dépôt
+## 7. Le dépôt en un coup d'œil
 
-Le cube **SSAS** (`cube/`) et le **snapshot SCD2** (`archive/dbt/snap_customers.sql`) ne
-font pas partie des TP1, TP2 et TP3 : ils sont **rangés mais non utilisés**. Voir
-`RANGER.md`.
+```
+Dockerfile .env.example .gitignore .dockerignore docker-compose.override.yml
+requirements.txt .astro/config.yaml                     <- TP1 (l'environnement)
+
+dags/load_raw_*.py (9) dags/run_all_raw_loads.py         <- TP2 (Airflow)
+dags/test_sql_connection.py dags/dbt_olist.py
+include/data/olist/ (9 fichiers) include/sql/raw/ (9)
+
+dags/dbt/olist/                                          <- TP3 (dbt)
+  models/staging/ 9 stg_* + 4 int_*
+  models/marts/   8 dimensions + 3 faits
+  tests/          3 tests singuliers
+
+include/sql/       01..07, 90, 91a..91c   <- les scripts SSMS
+docs/              01..05                 <- les 5 guides
+```
+
+Rien d'autre : pas de brouillon, pas de fichier d'une autre séance.

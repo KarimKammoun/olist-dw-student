@@ -77,9 +77,3 @@ SELECT SUM(CASE WHEN s.order_status = 'delivered' THEN 1 ELSE 0 END)         AS 
 FROM marts.fact_orders f
 JOIN marts.dim_order_status s ON s.order_status_key = f.order_status_key;
 GO
-
-/* ----------------------------------------------------------------------------
-   Sections 7 (snapshot SCD2) and 8 (cube prerequisites) belonged to TP7 and TP8:
-   they are out of scope here. The snapshot lives in archive/dbt/snap_customers.sql,
-   the cube in cube/ (see RANGER.md).
-   ---------------------------------------------------------------------------- */

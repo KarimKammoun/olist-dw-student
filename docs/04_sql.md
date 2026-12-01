@@ -30,12 +30,6 @@ Tous les scripts sont dans `include/sql/`. On les exécute dans **SSMS**, connec
 |---|---|
 | `raw/<table>.sql` (9) | `CREATE TABLE raw.<table>` si elle n'existe pas, exécuté par la tâche `create_table` |
 
-### Hors TP1-3 : `include/sql/archive/`
-
-`04_scd2_demo.sql`, `05_ssas_service_access.sql` et `05a_check_ssas_instance.sql`
-concernent le snapshot SCD2 et le cube SSAS : conservés, non utilisés (voir `RANGER.md`).
-
----
 
 ## Ordre recommandé
 

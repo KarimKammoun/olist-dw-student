@@ -257,7 +257,12 @@ pour l'ouvrir) : `raw` → `stg_*` → `int_*` → `dim_*` → `fact_*`.
 
 ---
 
-## 8. Réponses aux 20 questions du TP3
+## 8. Le TP3, section par section
 
-Elles sont rédigées une par une dans **`docs/TP3_coverage.md`**, section
-« Réponses aux 20 questions du sujet ».
+| Partie du sujet | Où la réponse est dans le projet |
+|---|---|
+| 1. Sources et staging | `models/staging/_sources.yml`, `stg_*.sql` |
+| 2. Dimensions | `models/marts/dimensions/`, `_marts.yml` |
+| 3. Tables de faits | `models/marts/facts/` |
+| 4. Grain et fan-out | `include/sql/06_fanout_demo.sql`, `tests/assert_*` |
+| 5. Tests | `_staging.yml`, `_marts.yml`, `tests/` |

@@ -20,10 +20,6 @@ dags/dbt/olist/package-lock.yml
 .git
 .idea
 .vscode
-tests
 docs
-archive
-cube
-RANGER.md
 *.pdf
 *.log
