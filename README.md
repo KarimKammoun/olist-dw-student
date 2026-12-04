@@ -60,6 +60,7 @@ identiques sauf le login (détail : `docs/02_airflow.md`) :
 | `include/data/olist/` | les **9 fichiers sources** du TP2 (versionnés : rien à télécharger) | `docs/02_airflow.md` |
 | `include/sql/` (numéroté) | les scripts SSMS : vérifier, contrôler, diagnostiquer | `docs/04_sql.md` |
 | `docs/` | les 5 guides, dans l'ordre où on en a besoin | `docs/01_installation.md` → `05_depannage.md` |
+| `docs/GUIDE_COMPLET.md` | **tout le projet expliqué depuis zéro** : vocabulaire, parcours d'une donnée, chaque fichier et son code, et les réponses aux 20 questions du TP3 | à lire en premier si tu veux comprendre, pas seulement exécuter |
 
 ---
 
