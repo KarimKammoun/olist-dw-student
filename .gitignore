@@ -24,3 +24,6 @@ cube/**/obj/
 # --- donnees : les 9 fichiers du TP2 sont versionnes (include/data/olist/),
 #     seuls les rejets d'ingestion restent ignores.
 include/rejects/*.csv
+
+# --- export texte pour IA (regenerable : python scripts/export_code.py) ---
+PROJECT_CODE.txt
