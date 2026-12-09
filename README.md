@@ -220,7 +220,7 @@ astro dev logs --scheduler
 | `TLS handshake timeout` sur `astrocrpublic.azurecr.io` | Docker n'arrive pas au registre distant (réseau, VPN, antivirus) | relancer `astro dev restart` ; sinon `docs/05_depannage.md` §0 |
 | `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` |
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
-| `Login failed (18456)` | mot de passe ou login désactivé | `include/sql/91a_fix_logins.sql` |
+| `Login failed (18456)` | mot de passe oublié, changé, ou login désactivé | `include/sql/91a_fix_logins.sql` remet les mots de passe à `OlistIngest2026!` / `OlistDbt2026!` (`docs/07_connexions_airflow.md` §0) |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
 | `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |
 | `mkdir ...\tests: Access is denied` (les fichiers s'écrivent, `IsReadOnly` = `False`) | le partage de dossiers de Docker Desktop refuse la création du dossier | `docs/05_depannage.md` §0.5 : Docker Settings → Resources → File sharing, ajouter `C:\dev` |

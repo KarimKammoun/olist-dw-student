@@ -460,6 +460,11 @@ Règles pour les mots de passe : 8 caractères ou plus, majuscule, minuscule, ch
 
 > **Note ces deux mots de passe.** Tu vas les retaper dans Airflow au §10, et ils ne sont
 > nulle part dans le dépôt (par conception).
+>
+> **Tu les as oubliés ?** Ils ne peuvent pas être relus (SQL Server ne garde qu'un hachage).
+> `include/sql/91a_fix_logins.sql` les remet à des valeurs connues :
+> `OlistIngest2026!` et `OlistDbt2026!` — détail et avertissement de sécurité dans
+> `docs/07_connexions_airflow.md` §0.
 
 Le script est **rejouable** : il teste l'existence de chaque objet avant de le créer.
 

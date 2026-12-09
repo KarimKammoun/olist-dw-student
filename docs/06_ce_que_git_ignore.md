@@ -151,7 +151,7 @@ alors un problème de droits sur le dossier, voir `docs/05_depannage.md` §0.4.
 |---|---|---|
 | `.env` | fichier local, ignoré | `Copy-Item .env.example .env` |
 | les 2 connexions Airflow | base de métadonnées Airflow (conteneur) | *Admin → Connections* (`docs/00_nouveau_PC.md` §10) |
-| les mots de passe des logins SQL | SQL Server | choisis à la création (`01_admin_setup_reference.sql`) |
+| les mots de passe des logins SQL | SQL Server (hachés, jamais relisibles) | `include/sql/91a_fix_logins.sql` les remet à une valeur connue |
 | le contenu de la base `OlistDW` | SQL Server | les 9 chargements puis `dbt build` |
 | le nom de l'instance (`SQLEXPRESS01` / `SQLEXPRESS`) | installation Windows | `Get-Service MSSQL*` |
 
