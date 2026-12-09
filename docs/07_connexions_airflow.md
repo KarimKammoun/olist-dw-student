@@ -103,6 +103,18 @@ Dans **http://localhost:8080** → **Admin** → **Connections** → bouton **+*
 
 **Test** → **Save**.
 
+### Le cas `20002 ... TDS server connection failed (host.docker.internal)`
+
+Ce message n'est **pas** un problème de mot de passe, même s'il contient `18456` : le pilote
+`pymssql` s'appuie sur **FreeTDS**, et ce `18456` est son message générique à lui. La vraie
+information est `20002 TDS server connection failed` : le serveur n'a pas été joint du tout.
+
+Autrement dit : **tes deux connexions sont peut-être parfaitement remplies** (vérifiable avec
+`airflow connections list`) et l'échec vient du réseau ou de SQL Server.
+
+Diagnostic complet : `docs/05_depannage.md` **§1.0** (résolution du nom, écoute réelle sur
+1433, `LocalAddress`, pare-feu, mode d'authentification).
+
 ### Les deux pièges qui font échouer « Test »
 
 | Erreur au Test | Cause | Correction |

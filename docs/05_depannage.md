@@ -438,8 +438,107 @@ faire : `docs/06_ce_que_git_ignore.md`.
 
 ## 1. Connexion à SQL Server
 
+### 1.0 `20002 ... TDS server connection failed (host.docker.internal)`
+
+Erreur complète (écran **Admin → Connections**, bouton **Test**) :
+
+```
+(18456, b'DB-Lib error message 20018, severity 14\nGeneral SQL Server error:
+Check messages from the SQL Server\nDB-Lib error message 20002, severity 9\n
+TDS server connection failed (host.docker.internal)\nDB-Lib error message
+20002, severity 9\nTDS server connection failed (host.docker.internal)\n')
+```
+
+**Le `18456` est un leurre** : ici il vient du pilote **FreeTDS** (utilisé par `pymssql`),
+et non de SQL Server. C'est un message générique pour « la conversation TDS n'a pas pu
+s'établir ». `20002 TDS server connection failed` est la vraie information : **FreeTDS n'a
+jamais joint le serveur**, la requête n'a donc pas atteint SQL Server. Aucun mot de passe
+n'est en cause.
+
+Preuve que la connexion est bien configurée (à vérifier avant tout) :
+
+```powershell
+astro dev bash
+airflow connections list --output table | grep -i mssql
+```
+
+Les deux lignes doivent montrer `host.docker.internal`, `1433`, `OlistDW` et le bon login.
+Si c'est le cas, le problème est **réseau**, pas authentification.
+
+#### Étape 1 — résolution du nom et port, depuis le conteneur
+
+```powershell
+astro dev bash
+python - <<'EOF'
+import socket
+print("resolve:", socket.gethostbyname("host.docker.internal"))
+s = socket.create_connection(("host.docker.internal", 1433), timeout=5)
+print("tcp ok:", s.getsockname())
+s.close()
+EOF
+exit
+```
+
+| Résultat | Signification |
+|---|---|
+| `resolve:` puis `tcp ok:` | réseau OK → le problème est le mode d'authentification (§1.1) |
+| `resolve:` échoue (`Name or service not known`) | `host.docker.internal` n'est pas connu du conteneur → `astro dev restart` |
+| `resolve:` ok mais `Connection refused` / `timed out` | SQL Server ne répond pas sur 1433 → étapes 2 et 3 |
+
+#### Étape 2 — SQL Server écoute-t-il vraiment sur 1433, et pas seulement en local ?
+
+C'est la cause la plus fréquente sur SQL Server **Express**. Depuis Windows :
+
+```powershell
+Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue |
+  Select-Object LocalAddress, LocalPort, OwningProcess
+```
+
+| `LocalAddress` | Verdict |
+|---|---|
+| `0.0.0.0` ou `::` | écoute sur **toutes** les interfaces : Docker peut le joindre |
+| `127.0.0.1` ou `::1` seulement | écoute **uniquement en local** : Docker **ne peut pas** le joindre → étape 3 |
+
+#### Étape 3 — activer l'écoute réseau (TCP/IP + port fixe)
+
+1. `SQLServerManager17.msc` (2025) — ou `16` (2022), `15` (2019).
+2. **SQL Server Network Configuration → Protocols for `<ton_instance>` → TCP/IP → Enable**.
+3. Double-clic **TCP/IP** → onglet **IP Addresses** :
+   - **IPAll** : *TCP Dynamic Ports* **vide**, *TCP Port* = `1433` ;
+   - **IP1**…**IP10** : *TCP Dynamic Ports* **vide**, *TCP Port* `1433` sur celui qui porte
+     l'adresse `0.0.0.0` (souvent vide dans une installation par défaut) ;
+   - **IP Addresses → IPAll → `Enabled` = Yes**.
+4. **SQL Server Services** → **SQL Server (`<ton_instance>`)** → **Restart**.
+5. Refaire l'étape 2 : `LocalAddress` doit maintenant être `0.0.0.0` ou `::`.
+
+#### Étape 4 — le pare-feu
+
+```powershell
+Get-NetFirewallRule -DisplayName "SQL Server 1433*" -ErrorAction SilentlyContinue
+```
+
+Vide → créer la règle (`docs/01_installation.md` §2.3), en incluant les réseaux Docker :
+
+```powershell
+New-NetFirewallRule -DisplayName "SQL Server 1433 (local + Docker)" `
+  -Direction Inbound -Protocol TCP -LocalPort 1433 -Action Allow `
+  -RemoteAddress LocalSubnet,127.0.0.1,172.16.0.0/12,192.168.65.0/24
+```
+
+#### Étape 5 — SQL Server ne répond toujours pas : le mode d'authentification
+
+Si le nom se résout, le port répond, mais le login est refusé (`18456` **cette fois avec**
+`Login failed for user`), c'est le mode mixte : (`docs/01_installation.md` §2.2, ou
+`include/sql/91c_enable_mixed_mode.sql`).
+
+> **Ne perds pas de temps sur les mots de passe.** Tant que l'étape 1 ne dit pas `tcp ok`,
+> aucun mot de passe ne peut fonctionner : la requête n'arrive pas au serveur.
+
+### 1.1 Le tableau des erreurs de connexion
+
 | Symptôme | Cause | Correction |
 |---|---|---|
+| `20002 ... TDS server connection failed (host.docker.internal)` | **FreeTDS ne joint pas le serveur** : TCP/IP désactivé, port dynamique, ou SQL Server qui n'écoute qu'en `127.0.0.1` | §1.0 (le `18456` qui l'accompagne est un leurre) |
 | `Test-NetConnection` → `TcpTestSucceeded : False` | TCP/IP désactivé, port dynamique, ou service non redémarré | `docs/01_installation.md` §2.1 |
 | Fonctionne sur Windows, mais `tcp_port` **rouge** dans Docker | pare-feu, ou `localhost` dans la connexion | règle pare-feu §2.3 ; `host.docker.internal` dans l'UI |
 | `Login failed for user '…' (18456)` | mode Windows seul, mot de passe faux, login *Disabled* | `include/sql/91c_enable_mixed_mode.sql`, puis `91a_fix_logins.sql` |
