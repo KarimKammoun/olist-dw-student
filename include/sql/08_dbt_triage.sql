@@ -93,10 +93,51 @@ IF OBJECT_ID('marts.fact_sales') IS NOT NULL
 ELSE PRINT '  marts.fact_sales does not exist (model never built)';
 GO
 
+PRINT '=== 5 bis. the GRANTS dbt needs (a missing one = every model red) =====';
+-- dbt writes staging + intermediate as VIEWS, the marts as TABLES, and reads raw.
+-- A missing permission breaks ALL the models at once, with a message that does not
+-- look like a SQL problem: "The SELECT permission was denied on the object ...".
+PRINT '  objets sur lesquels olist_dbt_login a des droits :';
+SELECT pr.name AS principal_name,
+       CASE dp.state WHEN 'G' THEN 'GRANT' WHEN 'D' THEN 'DENY' ELSE dp.state_desc END AS etat,
+       dp.permission_name AS droit,
+       CASE dp.class WHEN 0 THEN 'base' WHEN 1 THEN OBJECT_SCHEMA_NAME(dp.major_id)
+                     WHEN 3 THEN SCHEMA_NAME(dp.major_id) END AS portee,
+       CASE dp.class WHEN 1 THEN OBJECT_NAME(dp.major_id)
+                     WHEN 3 THEN SCHEMA_NAME(dp.major_id) END AS objet
+FROM sys.database_permissions dp
+JOIN sys.database_principals pr ON pr.principal_id = dp.grantee_principal_id
+WHERE pr.name IN ('olist_dbt_login', 'olist_ingest_login')
+ORDER BY pr.name, droit;
+GO
+
+/* the three permissions, tested for real. Run the script logged as olist_dbt_login to
+   test that login; as an administrator it only proves that the objects are writable. */
+PRINT '=== 5 ter. CREATE VIEW in staging / CREATE TABLE in marts =============';
+BEGIN TRY
+    EXEC('CREATE VIEW staging.__dbt_check__ AS SELECT 1 AS x');
+    IF OBJECT_ID('staging.__dbt_check__', 'V') IS NOT NULL EXEC('DROP VIEW staging.__dbt_check__');
+    PRINT '  CREATE VIEW dans staging : OK';
+END TRY
+BEGIN CATCH
+    PRINT '  CREATE VIEW dans staging : ECHEC -> ' + ERROR_MESSAGE();
+END CATCH
+BEGIN TRY
+    SELECT TOP 0 * INTO marts.__dbt_check__ FROM (SELECT 1 AS x) AS m;
+    DROP TABLE marts.__dbt_check__;
+    PRINT '  CREATE TABLE dans marts  : OK';
+END TRY
+BEGIN CATCH
+    PRINT '  CREATE TABLE dans marts  : ECHEC -> ' + ERROR_MESSAGE();
+    IF OBJECT_ID('marts.__dbt_check__', 'U') IS NOT NULL DROP TABLE marts.__dbt_check__;
+END CATCH
+GO
+
 PRINT '=== 6. how to read the result ========================================';
 PRINT '  a. fix the FIRST red model, from the top of the grid';
 PRINT '  b. if step 3 ter fails -> the data in raw.orders is the cause';
 PRINT '  c. if step 3 ter works but the model is red -> the model SQL is the cause';
 PRINT '  d. if step 1 shows an empty raw table -> reload that DAG first';
 PRINT '  e. a model that is SKIPPED is not a success: an upstream test failed';
+PRINT '  f. 5 ter in ECHEC -> it is a PERMISSION, not SQL: all 24 models fail at once';
 GO

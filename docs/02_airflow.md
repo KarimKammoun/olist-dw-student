@@ -130,6 +130,36 @@ tableau ci-dessus.
 `dbt build` construit 24 modèles et exécute 123 tests : comptez **2 à 5 minutes** de plus,
 avec `PASS=147` à la fin.
 
+### Lire la grille de `dbt_olist` (Grid / Gantt / Graph)
+
+Un DAG Cosmos a **deux tâches par modèle** : `<modele>_run` (le `dbt run`) et
+`<modele>_test` (les tests de ce modèle). C'est pour cela que la grille affiche des noms qui
+n'existent nulle part dans le dépôt : `int_order_payments_run` est la tâche **run** du modèle
+`int_order_payments`, pas un modèle.
+
+| Vue | Ce qu'elle montre | Quand l'utiliser |
+|---|---|---|
+| **Grid** | une colonne par tâche, les exécutions dans le temps | voir **ce qui** a échoué |
+| **Gantt** | la même chose, en barres, avec les durées | voir **combien de temps** un modèle a pris |
+| **Graph** | les flèches de dépendance | voir **pourquoi** : c'est la seule vue qui donne l'ordre réel |
+
+> **Les colonnes de la vue Grid sont triées par ordre alphabétique** (`dim_…`, `fact_…`,
+> `int_…`, `stg_…`), pas dans l'ordre des dépendances. Un `stg_orders` rouge tout à droite
+> peut être la **cause** d'un `dim_customers` rouge tout à gauche. Ne jamais conclure de la
+> position d'une colonne : passer en vue **Graph**.
+
+| Statut | Sens |
+|---|---|
+| pas de badge, contour gris | **en file** : la tâche attend un parent, elle n'a pas commencé |
+| badge vert | terminée sans erreur |
+| badge rouge `upstream_failed` | **pas** un bug de ce modèle : un parent a échoué |
+| badge rouge `failed` | la tâche elle-même a échoué → cliquer dessus, onglet **Logs** |
+| croix rouges dans les colonnes de gauche | les exécutions **passées** : elles restent affichées |
+
+C'est la différence entre **24 bugs** et **1 bug + 23 `upstream_failed`**. Le diagnostic
+complet est dans `docs/05_depannage.md` §3.0, avec le script
+`include/sql/09_check_dbt_models.sql` qui donne le message exact des 24 modèles.
+
 ---
 
 ## 2. Les 5 tâches de chaque `load_raw_<table>`

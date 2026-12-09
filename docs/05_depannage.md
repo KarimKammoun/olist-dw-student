@@ -1129,11 +1129,18 @@ amélioré : il nomme la table, les deux nombres, et les deux causes possibles.
 
 Dans la grille du DAG `dbt_olist`, une colonne = un **modèle** (une vue ou une table), les
 lignes = les exécutions dans le temps. Un modèle rouge **rend rouges tous ceux qui en
-dépendent** : ils ne peuvent pas être construits sans lui. L'ordre d'apparition dans la grille
-est l'ordre des dépendances, **pas** l'ordre des causes.
+dépendent** : ils ne peuvent pas être construits sans lui.
 
-**Règle unique : corrige le PREMIER modèle rouge en partant du haut.** Les suivants
-reprennent souvent tout seuls.
+> **Piège de lecture :** dans la vue **Grid**, Airflow trie les colonnes par ordre
+> **alphabétique** — `dim_…` avant `fact_…` avant `int_…` avant `stg_…`. Ce n'est **pas**
+> l'ordre des dépendances. Un modèle rouge tout à droite (`stg_orders`) peut donc être la
+> **cause** d'un modèle rouge tout à gauche. Pour voir les dépendances, passer en vue
+> **Graph** (les flèches vont de l'amont vers l'aval).
+
+**Règle unique : la cause, c'est le modèle rouge dont AUCUN parent n'est rouge.** Tout ce qui
+est rouge *sous* lui n'est que la cascade. Le script `09_check_dbt_models.sql` (plus bas) le
+nomme directement : il compile les modèles **dans l'ordre des dépendances** et affiche
+`RESULTAT : premier modele casse = <nom>`.
 
 #### Le script de triage
 
@@ -1144,6 +1151,35 @@ reprennent souvent tout seuls.
 | les objets existent-ils ? | liste des vues `staging.*` et des tables `marts.*` réellement présentes |
 | les tables `raw` sont-elles remplies ? | le nombre de lignes de chaque table `raw` |
 | la cause est-elle la **donnée** ou le **code** ? | il exécute le même `OPENJSON` que `stg_orders` : s'il échoue, la donnée est en cause ; s'il réussit, c'est le modèle |
+
+#### Vérifier les 24 modèles d'un coup, sans dbt
+
+`include/sql/09_check_dbt_models.sql` fait en une exécution ce que dbt fait modèle par
+modèle. Pour chacun des 24 modèles, il :
+
+1. crée une vue de travail `staging.__dbt_check__` avec **le SQL exact du modèle** ;
+2. la **compile** avec `SELECT TOP 0` : aucune ligne n'est lue, mais SQL Server vérifie
+   tous les noms d'objets et de colonnes ;
+3. la supprime.
+
+Le message affiché est donc **celui de dbt**, et **les 24 modèles sont testés même si le
+premier échoue** (dbt, lui, s'arrête au premier). Rien n'est modifié dans l'entrepôt.
+
+| Ce qu'affiche le script | Signification |
+|---|---|
+| `OK    07  stg_sellers` | le modèle compile : son SQL est bon |
+| `ECHEC 12  int_orders_enriched -> Invalid object name 'staging.stg_customers'` | un modèle amont n'existe pas ; les autres échecs sont la même cascade |
+| `RESULTAT : les 24 modeles compilent` | le SQL est bon → le rouge vient d'un **test** ou d'un **droit** |
+| section **0 bis** en `ECHEC` | c'est un **droit** : `CREATE VIEW`, `CREATE TABLE` ou `SELECT` manquant |
+
+La section **0 bis** est la première à lire. Elle teste les trois droits dont dbt a besoin :
+`CREATE VIEW` dans `staging`, `CREATE TABLE` dans `marts`, `SELECT` sur `raw`. Un seul
+manquant rend **tous** les modèles rouges d'un coup, et le message de dbt est alors
+`The SELECT permission was denied on the object 'orders'` ou `CREATE VIEW permission denied`
+— jamais un problème de SQL.
+
+> Le script est **généré** (il contient le SQL des 24 modèles) : il ne s'édite pas à la main.
+> Voir `scripts/render_dbt_to_sql.py`, section 4 de `docs/03_dbt.md`.
 
 #### Comment lire le résultat
 
@@ -1166,6 +1202,9 @@ Dans Airflow : clic sur le DAG `dbt_olist` → clic sur le modèle rouge dans la
 | `Invalid column name 'x'` | le modèle lit une colonne qui n'existe pas | vérifier la colonne dans `raw` (script §4) |
 | `Divide by zero` | un `NULLIF` manque dans un calcul | corriger le modèle |
 | `String or binary data would be truncated` | une colonne `raw` est trop étroite | élargir dans `include/sql/raw/<table>.sql`, `DROP TABLE`, recharger |
+| `The SELECT permission was denied on the object 'orders'` | `olist_dbt_login` ne lit pas `raw` | `GRANT SELECT ON SCHEMA::raw TO olist_dbt_login;` |
+| `CREATE VIEW permission denied in database 'OlistDW'` | le login n'écrit pas dans `staging` | `GRANT CREATE VIEW, ALTER ON SCHEMA::staging TO olist_dbt_login;` |
+| `env_var: DBT_PASSWORD not found` | lancé à la main dans le conteneur sans exporter le mot de passe | `export DBT_PASSWORD="OlistDbt2026!"` avant `dbt` (§3.0) |
 
 #### Le diagnostic dbt le plus rapide
 
@@ -1173,13 +1212,21 @@ Dans Airflow : clic sur le DAG `dbt_olist` → clic sur le modèle rouge dans la
 cd C:\Users\khale\dev\olist-dw-student-main
 astro dev bash
 rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && cd /tmp/dbtsnap
+export DBT_USER="olist_dbt_login"
+export DBT_PASSWORD="OlistDbt2026!"
 /usr/local/airflow/dbt_venv/bin/dbt deps --profiles-dir . >/dev/null
 /usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker --select stg_orders
 exit
 ```
 
 `--select stg_orders` construit **un seul** modèle, avec le message d'erreur complet dans le
-terminal. On répète pour les modèles rouges un par un, du haut vers le bas.
+terminal.
+
+> Les deux lignes `export` ne sont pas décoratives : `profiles.yml` lit le mot de passe dans
+> la variable d'environnement `DBT_PASSWORD`. Airflow, lui, garde les mots de passe dans ses
+> **Connexions** chiffrées et ne les met jamais dans l'environnement du shell. Sans elles,
+> dbt s'arrête sur `env_var: DBT_PASSWORD not found` — un échec de configuration, pas un
+> échec de modèle. On répète pour les modèles rouges un par un, du haut vers le bas.
 
 > **Pourquoi copier dans `/tmp` ?** dbt écrit `target/` et `dbt_packages/` à côté du projet.
 > Laissés dans `dags/`, Airflow les lit à chaque parsing et finit par expirer
@@ -1188,10 +1235,12 @@ terminal. On répète pour les modèles rouges un par un, du haut vers le bas.
 ### 3.1 Le premier modèle rouge, pas à pas
 
 1. **Identifier le premier rouge** dans la grille (le plus haut).
-2. **Lancer `08_dbt_triage.sql`** pour savoir si sa donnée est là.
-3. **Construire ce seul modèle** avec `--select <modele>` (voir ci-dessus).
-4. Lire le message, corriger **une** chose, reconstruire ce seul modèle.
-5. Quand il passe, relancer `dbt_olist` en entier.
+2. **Lancer `09_check_dbt_models.sql`** : il donne le message exact des 24 modèles, et sa
+   section **0 bis** dit tout de suite si c'est un **droit** (cas où tout est rouge).
+3. **Lancer `08_dbt_triage.sql`** pour savoir si la donnée de ce modèle est là.
+4. **Construire ce seul modèle** avec `--select <modele>` (voir ci-dessus).
+5. Lire le message, corriger **une** chose, reconstruire ce seul modèle.
+6. Quand il passe, relancer `dbt_olist` en entier.
 
 > **Ne corrige jamais plusieurs modèles à la fois.** On ne sait plus lequel a débloqué quoi.
 
@@ -1239,6 +1288,8 @@ astro dev restart
 # 2. tout reconstruire dans dbt
 astro dev bash
 rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && cd /tmp/dbtsnap
+export DBT_USER="olist_dbt_login"
+export DBT_PASSWORD="OlistDbt2026!"
 /usr/local/airflow/dbt_venv/bin/dbt deps  --profiles-dir .
 /usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
 cd / && rm -rf /tmp/dbtsnap && exit

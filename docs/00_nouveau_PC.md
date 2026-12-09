@@ -633,6 +633,8 @@ astro dev bash
 
 ```bash
 rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && cd /tmp/dbtsnap
+export DBT_USER="olist_dbt_login"
+export DBT_PASSWORD="OlistDbt2026!"
 /usr/local/airflow/dbt_venv/bin/dbt deps --profiles-dir . >/dev/null
 /usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
 ```
