@@ -133,7 +133,9 @@ Bouton **Test** → message vert → **Save**.
 > `connect() got an unexpected keyword argument`.
 
 > `astro dev kill` **supprime** la base Airflow, donc les deux connexions : il faut les
-> recréer. `astro dev stop` / `start` les conservent.
+> recréer. `astro dev stop` / `start` les conservent. Pour ne plus jamais les perdre :
+> `docs/07_connexions_airflow.md` (fichier `airflow_settings.yaml` ou variables
+> `AIRFLOW_CONN_*`).
 
 ---
 

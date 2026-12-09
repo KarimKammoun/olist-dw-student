@@ -59,8 +59,9 @@ identiques sauf le login (détail : `docs/02_airflow.md`) :
 | `include/olist_raw/loader.py` | helpers fournis par le cours — **ne pas modifier** | `docs/02_airflow.md` |
 | `include/data/olist/` | les **9 fichiers sources** du TP2 (versionnés : rien à télécharger) | `docs/02_airflow.md` |
 | `include/sql/` (numéroté) | les scripts SSMS : vérifier, contrôler, diagnostiquer | `docs/04_sql.md` |
-| `docs/` | les 7 guides, dans l'ordre où on en a besoin | `docs/00_nouveau_PC.md` → `06_ce_que_git_ignore.md` |
+| `docs/` | les 8 guides, dans l'ordre où on en a besoin | `docs/00_nouveau_PC.md` → `07_connexions_airflow.md` |
 | `docs/00_nouveau_PC.md` | **ouvrir le projet sur un autre PC** : une étape = un test qui dit si c'est déjà fait, puis l'installation seulement si besoin | à suivre dans l'ordre sur une machine neuve |
+| `docs/07_connexions_airflow.md` | **recréer `mssql_raw` / `mssql_dbt` et les rendre permanentes** : cause de la disparition, et 3 méthodes pour ne plus les perdre | `astro dev kill` a vidé la base Airflow |
 | `docs/06_ce_que_git_ignore.md` | **ce que GitHub ne télécharge pas** : `.env`, les artefacts de build, et pourquoi ce n'est pas un problème | à lire si un fichier semble manquer après un `git clone` |
 | `docs/GUIDE_COMPLET.md` | **tout le projet expliqué depuis zéro** : vocabulaire, parcours d'une donnée, chaque fichier et son code, et les réponses aux 20 questions du TP3 | à lire en premier si tu veux comprendre, pas seulement exécuter |
 | `scripts/fix_windows_permissions.ps1` | **diagnostique `Access is denied`** : OneDrive, attributs, antivirus, tests d'écriture réels, verdict | `requirements.txt` en lecture seule ; **absent des ZIP antérieurs au 9/12** |
@@ -225,7 +226,7 @@ astro dev logs --scheduler
 | `mkdir ...\tests: Access is denied` (les fichiers s'écrivent, `IsReadOnly` = `False`) | le partage de dossiers de Docker Desktop refuse la création du dossier | `docs/05_depannage.md` §0.5 : Docker Settings → Resources → File sharing, ajouter `C:\dev` |
 | `Access is denied` sur `requirements.txt` | attribut lecture seule hérité d'un ZIP | `scripts\fix_windows_permissions.ps1`, puis `docs/05_depannage.md` §0.4 |
 | `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
-| La connexion a disparu de l'UI | `astro dev kill` supprime la base Airflow | recréer les 2 connexions |
+| La connexion a disparu de l'UI | `astro dev kill`, un déplacement du dossier, ou `docker volume prune` supprime la base Airflow | `docs/07_connexions_airflow.md` (recréation + les rendre permanentes) |
 
 Détail complet : `docs/05_depannage.md`.
 
@@ -247,7 +248,7 @@ dags/dbt/olist/                                          <- TP3 (dbt)
   tests/          3 tests singuliers
 
 include/sql/       01..07, 90, 91a..91c   <- les scripts SSMS
-docs/              00, 01..06, GUIDE_COMPLET  <- les 7 guides
+docs/              00, 01..07, GUIDE_COMPLET  <- les 8 guides
 ```
 
 Rien d'autre : pas de brouillon, pas de fichier d'une autre séance.
