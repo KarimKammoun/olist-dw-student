@@ -458,6 +458,7 @@ n'est en cause.
 Preuve que la connexion est bien configurée (à vérifier avant tout) :
 
 ```powershell
+cd C:\Users\khale\dev\olist-dw-student-main     # la RACINE, jamais dags\
 astro dev bash
 airflow connections list --output table | grep -i mssql
 ```
@@ -465,31 +466,30 @@ airflow connections list --output table | grep -i mssql
 Les deux lignes doivent montrer `host.docker.internal`, `1433`, `OlistDW` et le bon login.
 Si c'est le cas, le problème est **réseau**, pas authentification.
 
-#### Étape 1 — résolution du nom et port, depuis le conteneur
+#### Étape 1 — le réseau, en une commande (aucun script à taper)
+
+Depuis **PowerShell**, à la racine du projet (le dossier qui contient `Dockerfile`) :
 
 ```powershell
-astro dev bash
-python - <<'EOF'
-import socket
-print("resolve:", socket.gethostbyname("host.docker.internal"))
-s = socket.create_connection(("host.docker.internal", 1433), timeout=5)
-print("tcp ok:", s.getsockname())
-s.close()
-EOF
-exit
+docker run --rm --add-host=host.docker.internal:host-gateway alpine sh -c "nc -z -w5 host.docker.internal 1433 && echo TCP_OK || echo TCP_FAIL"
 ```
 
-| Résultat | Signification |
+| Sortie | Signification |
 |---|---|
-| `resolve:` puis `tcp ok:` | réseau OK → le problème est le mode d'authentification (§1.1) |
-| `resolve:` échoue (`Name or service not known`) | `host.docker.internal` n'est pas connu du conteneur → `astro dev restart` |
-| `resolve:` ok mais `Connection refused` / `timed out` | SQL Server ne répond pas sur 1433 → étapes 2 et 3 |
+| `TCP_OK` | le conteneur joint SQL Server sur 1433 → le problème est l'**authentification** (§1.2) |
+| `TCP_FAIL` | le conteneur **n'atteint pas** SQL Server → réseau : étapes 1 bis, 2 et 3 |
+| `docker: Error ... pull access denied` / pas de réseau | Docker n'arrive pas à télécharger `alpine` : relance, ou utilise l'étape 1 ter |
+
+> **Pourquoi pas un script Python ?** PowerShell n'a pas d'opérateur `<<` (le « here-doc » de
+> bash) : `python - <<'EOF'` y produit `The '<' operator is reserved for future use`. Et le
+> code Python tapé ligne par ligne dans PowerShell échoue aussi. D'où la commande unique
+> ci-dessus, qui ne contient que du PowerShell.
 
 #### Étape 1 bis — le test décisif : SQL Server OU Docker en cause ?
 
 `Test-NetConnection localhost -Port 1433` **ne prouve rien** pour Docker : `localhost` passe
 par l'interface de bouclage (`::1`, `127.0.0.1`) et peut réussir alors que SQL Server
-n'accepte **que** le local. Le test qui compte prend l'adresse de la machine sur le réseau :
+n'accepte **que** le local.
 
 ```powershell
 Get-NetIPAddress -AddressFamily IPv4 |
@@ -497,21 +497,58 @@ Get-NetIPAddress -AddressFamily IPv4 |
   Select-Object InterfaceAlias, IPAddress
 ```
 
-Note l'adresse de ta carte réseau (par exemple `192.168.1.20`), puis :
+> **Piege : quelle adresse choisir ?** Prends celle de ta carte **physique** :
+> `Wi-Fi` ou `Ethernet`. **Pas** `VMware Network Adapter VMnet*`, ni
+> `vEthernet (WSL)`, ni `vEthernet (Default Switch)` : ce sont des cartes virtuelles
+> qui ne correspondent pas a l'adresse que Docker utilise pour joindre ton PC.
+>
+> C'est exactement pour ca que tester une adresse VMware ne prouve rien : `192.168.x.1`
+> sur une carte `VMnet*` est le bout de la carte virtuelle, pas la machine vue par Docker.
 
 ```powershell
-Test-NetConnection 192.168.1.20 -Port 1433        # remplace par TON adresse
+Test-NetConnection 10.27.14.143 -Port 1433      # remplace par l'adresse Wi-Fi/Ethernet
+Test-NetConnection host.docker.internal -Port 1433   # ce que Docker resolut reellement
 ```
+
+La 2e commande est la plus parlante : `host.docker.internal` est resolu par Windows
+(données par Docker Desktop) vers l'adresse que les conteneurs utilisent.
 
 | Résultat | Verdict | Suite |
 |---|---|---|
 | `TcpTestSucceeded : True` **et** l'étape 1 (conteneur) dit `tcp ok` | tout va bien côté réseau | le problème est l'authentification → §1.2 |
 | `True` ici mais `refused`/`timed out` depuis le conteneur | SQL Server écoute, c'est **Docker** qui n'atteint pas la machine | redémarrer Docker Desktop, puis revoir `host.docker.internal` |
-| **`False`** ici | SQL Server **n'écoute pas** sur le réseau : il est limité au bouclage | étapes 2 et 3 |
+| **`False`** sur l'adresse Wi-Fi/Ethernet | SQL Server **n'écoute pas** sur le réseau : il est limité au bouclage | étapes 2 et 3 |
+| `True` sur une adresse `VMware`/`vEthernet` mais `False` sur Wi-Fi/Ethernet | sans valeur : tu as testé une carte virtuelle | refais le test sur Wi-Fi/Ethernet |
 
 Si `Test-NetConnection` sur l'adresse LAN affiche `False` **alors que** `Test-NetConnection
 localhost` affiche `True`, tu as la preuve que SQL Server n'écoute qu'en local : c'est
 exactement le cas que corrige l'étape 3.
+
+#### Étape 1 ter — dans le conteneur, avec le code du projet
+
+Il existe déjà un diagnostic complet dans le dépôt, qui teste le pilote ODBC, le DNS, le
+port, le login et les droits d'écriture. Depuis **la racine du projet** :
+
+```powershell
+cd C:\Users\khale\dev\olist-dw-student-main     # la racine, PAS dags\
+astro dev bash
+python include/olist_raw/diagnose.py
+exit
+```
+
+Il affiche `OK ...` à chaque étape réussie, et s'arrête sur la première qui échoue **en
+disant quoi faire**. C'est l'outil à utiliser en priorité : il est écrit pour ce projet.
+
+> **`this is not an Astro project directory`** : `astro dev bash` doit être lancé depuis la
+> **racine** (le dossier qui contient `Dockerfile` et `.astro`), jamais depuis `dags\`.
+> Vérifie avec `Get-ChildItem Dockerfile`.
+
+**Vérifier la résolution du nom et le port depuis le conteneur** (une seule ligne, sans
+script) :
+
+```powershell
+docker exec -it $(docker ps -qf name=scheduler) sh -c "getent hosts host.docker.internal; nc -z -w5 host.docker.internal 1433 && echo TCP_OK || echo TCP_FAIL"
+```
 
 #### Étape 2 — SQL Server écoute-t-il vraiment sur 1433, et pas seulement en local ?
 
