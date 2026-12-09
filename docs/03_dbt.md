@@ -337,9 +337,19 @@ Un message comme `The SELECT permission was denied on the object
 'sql_expression_dependencies', database 'mssqlsystemresource'` ne vient **pas** d'`OlistDW` :
 c'est le catalogue système de SQL Server. `dbt-sqlserver` le lit **uniquement** avant de
 reconstruire une **table** (il cherche les vues qui en dépendent). Les vues de `staging` se
-construisent donc, et les 11 tables de `marts` échouent toutes avec le même message : c'est
-**un** droit manquant (`VIEW DEFINITION`), pas 11 bugs. Correctif :
-`include/sql/93_fix_sql_expression_dependencies.sql`, détail dans `docs/05_depannage.md` §3.2.
+construisent donc, et les 11 tables de `marts` échouent toutes avec le même message : ce n'est
+pas 11 bugs.
+
+Il faut **deux** droits, et c'est là que tout le monde se trompe (documentation Microsoft) :
+
+```sql
+GRANT SELECT ON sys.sql_expression_dependencies TO olist_dbt;   -- lire les lignes
+GRANT VIEW DEFINITION TO olist_dbt;                             -- voir les definitions
+```
+
+`VIEW DEFINITION` **seul** ne change rien : la vue système renvoie alors 0 ligne, sans erreur.
+Correctif complet et vérification : `include/sql/93_fix_sql_expression_dependencies.sql`,
+détail dans `docs/05_depannage.md` §3.2.
 
 ---
 

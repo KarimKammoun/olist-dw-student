@@ -1291,21 +1291,47 @@ Le SQL des modèles est donc **bon**. Ce qui manque est un droit sur les objets 
 Comme `dbt_project.yml` déclare `marts: +materialized: table`, **les 11 modèles marts**
 déclenchent la recherche, donc l'erreur 229. Ce n'est pas 11 bugs : c'est **1 droit manquant**.
 
-#### Correction
+#### Correction : il faut **DEUX** droits, pas un
 
-`include/sql/93_fix_sql_expression_dependencies.sql` (SSMS, **authentification Windows**, `F5`) :
+C'est le piège de cette erreur. Microsoft documente les droits de cette vue système ainsi :
+
+> Requires **VIEW DEFINITION** permission on the database **and SELECT** permission on
+> `sys.sql_expression_dependencies`.
+
+| Droit | Ce qu'il apporte | Ce qui se passe sans lui |
+|---|---|---|
+| `VIEW DEFINITION` sur la **base** | le droit de **voir les définitions** | la vue système existe, mais renvoie **0 ligne** |
+| `SELECT` sur `sys.sql_expression_dependencies` | le droit de **lire les lignes** | erreur **229** |
+
+Autrement dit : accorder **seulement** `VIEW DEFINITION` (même sur toute la base) ne change
+**rien** à l'erreur. C'est ce qui est arrivé.
 
 ```sql
 USE OlistDW;
 GO
-GRANT VIEW DEFINITION ON SCHEMA::staging TO olist_dbt;   -- minimum
-GRANT VIEW DEFINITION ON SCHEMA::marts   TO olist_dbt;
-GRANT VIEW DEFINITION TO olist_dbt;                       -- la base entière : definitif
+-- les deux lignes qui comptent, dans cet ordre
+GRANT SELECT ON sys.sql_expression_dependencies TO olist_dbt;
+GRANT VIEW DEFINITION TO olist_dbt;
 GO
 ```
 
-`VIEW DEFINITION` = « le droit de lire la **définition** (le texte) des objets d'un autre
-utilisateur ». Lire la définition d'une vue est exactement ce que dbt demande ici.
+`include/sql/93_fix_sql_expression_dependencies.sql` fait ces deux `GRANT`, ajoute
+`VIEW DEFINITION` sur les schémas `staging` / `marts` (utile pour SSMS et `sp_help`), puis
+**vérifie en se mettant à la place du login** avec `EXECUTE AS LOGIN = 'olist_dbt_login'`.
+
+#### Si l'erreur 229 persiste après les deux `GRANT`
+
+| Cause possible | Vérification | Correction |
+|---|---|---|
+| la base n'est pas `OlistDW` | `SELECT DB_NAME();` doit répondre `OlistDW` | `USE OlistDW;` puis refaire les `GRANT` |
+| les droits ne sont pas **en vigueur** | bloc **0** du script : `SELECT` et `VIEW DEFINITION` doivent apparaître tous les deux avec `portee = (base)` | refaire le bloc 1 |
+| l'utilisateur de la base n'est pas relié au login (utilisateur **orphelin**) | `SELECT SUSER_ID('olist_dbt_login'), USER_ID('olist_dbt');` — si `SUSER_ID` est `NULL`, le login n'existe pas ; si `USER_ID` est `NULL`, l'utilisateur manque (base restaurée / recréée) | recréer l'utilisateur : `CREATE USER olist_dbt FOR LOGIN olist_dbt_login;` (ou relancer `91a`) |
+| un `DENY` traîne dans un rôle | bloc **3** du script : la requête des `DENY` doit ne renvoyer **aucune** ligne | retirer le `DENY` (`REVOKE ... FROM <role>`) |
+| dbt ne se connecte pas avec ce login | `dbt debug --profiles-dir . --target docker` : lire la ligne `user:` | corriger la connexion `mssql_dbt` dans Airflow |
+
+Le bloc **4** du script tranche définitivement : il lit la vue système **avec les droits du
+login** (`EXECUTE AS LOGIN`). S'il affiche un nombre de lignes, dbt passera ; s'il affiche
+encore 229, le problème est dans les droits et non dans dbt.
 
 #### Vérifier et relancer
 
