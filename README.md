@@ -222,7 +222,8 @@ astro dev logs --scheduler
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
 | `Login failed (18456)` (réseau OK dans `diagnose.py`) | mot de passe différent, login désactivé, ou mode Windows seul | `include/sql/91a_fix_logins.sql` traite les trois (`docs/05_depannage.md` §1.2.1) |
 | `No module named 'airflow'` sur `diagnose.py` | lancé dans PowerShell au lieu du conteneur | `astro dev bash` puis relancer (`docs/05_depannage.md` §1.2.2) |
-| `18456` alors que `91a` passe et que les `EXECUTE AS` sont bons | mot de passe stocké différent, login verrouillé/expiré, ou espace dans le champ Password d'Airflow | `PWDCOMPARE` puis `91a`, puis réécrire le mot de passe dans la connexion (`docs/05_depannage.md` §1.2.5) |
+| `PWDCOMPARE` = `0` (le mot de passe stocké n'est pas celui de la connexion) | les logins existent et le mode mixte est bon, seul le mot de passe diffère | `include/sql/92_set_passwords.sql`, puis `PWDCOMPARE` doit valoir `1` (`docs/05_depannage.md` §1.2.6) |
+| `18456` alors que `PWDCOMPARE` = `1` | le champ **Password** de la connexion Airflow contient autre chose (espace, `!` tapé `1`) | vider le champ, retaper, Save, Test (`docs/05_depannage.md` §1.2.5) |
 | `18456` et `nb_logins_ici = 0` | **deux instances SQL Server** : 1433 appartient à l'autre | se connecter en `localhost,1433` et relancer `91a` (`docs/05_depannage.md` §1.2.4) |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
 | `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |

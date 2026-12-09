@@ -23,6 +23,16 @@ Ouvre `include/sql/91a_fix_logins.sql` dans SSMS, puis :
 1. connecte-toi en **Windows Authentication** (pas besoin de mot de passe pour ça) ;
 2. exécute le script entier (`F5`).
 
+Si tu veux **seulement** les mots de passe, sans toucher aux droits ni aux bases :
+`include/sql/92_set_passwords.sql` (6 instructions, chacune dans son lot, avec vérification
+avant/après par `PWDCOMPARE`). Et pour vérifier que le mot de passe est réellement celui-là :
+
+```sql
+SELECT name, PWDCOMPARE('OlistIngest2026!', password_hash) AS ingest_ok
+FROM sys.sql_logins WHERE name IN ('olist_ingest_login','olist_dbt_login');
+-- 1 = le mot de passe stocke est bien celui-la
+```
+
 Il fait dans l'ordre : il affiche l'état des deux logins, les recrée s'ils manquent, met leur
 mot de passe à une valeur connue, les débloque, puis restaure les utilisateurs et les droits
 dans `OlistDW`. Il est **rejouable** sans erreur.
