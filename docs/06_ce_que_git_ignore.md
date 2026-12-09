@@ -26,6 +26,7 @@
 | `PROJECT_CODE.txt` | ❌ non | l'export texte pour IA | `python scripts/export_code.py` |
 | `.astro/` (sauf `config.yaml`) | ❌ non | état local d'Astro | rien |
 | `tests/` | ❌ non | Astro le crée au démarrage pour ses tests | rien |
+| `fix_windows_permissions.ps1` (lui) | ✅ **oui** | le script de réparation des droits | rien, il vient avec le dépôt |
 
 Les deux seules lignes qui demandent une action : **`.env`** et, si tu veux l'export,
 **`PROJECT_CODE.txt`**.

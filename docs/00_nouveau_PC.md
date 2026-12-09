@@ -260,12 +260,23 @@ New-Item -ItemType Directory -Path C:\dev -Force
 > Set-Content .\__test.txt "ok"; Remove-Item .\__test.txt
 > ```
 >
-> Aucun message = c'est bon. Sinon : `docs/05_depannage.md` §0.4.
+> Aucun message = c'est bon. Sinon :
+>
+> ```powershell
+> .\scripts\fix_windows_permissions.ps1
+> ```
+>
+> Il diagnostique et corrige (attributs lecture seule, dossier synchronisé, accès contrôlé
+> aux dossiers) et affiche un verdict. Détail : `docs/05_depannage.md` §0.4.
 
 > **Règle absolue : pas dans OneDrive.** Ni dans *Bureau*, ni dans *Documents* s'ils sont
 > synchronisés : OneDrive verrouille et remplace les fichiers pendant que Docker les lit. Les
 > symptômes sont des démarrages très lents, des fichiers manquants, des plantages Docker.
 > `C:\dev\...` est en dehors de toute synchronisation.
+
+> **Pas de Git ?** Tu peux aussi utiliser l'archive *Download ZIP* de GitHub : le contenu est
+> identique (121 entrées, les 9 fichiers de données compris), seul `.env` manque comme
+> toujours. La procédure spécifique au ZIP est dans `docs/05_depannage.md` §0.6.
 
 Vérifie que tu es bien à la racine du projet (et non dans un sous-dossier) :
 
