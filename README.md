@@ -220,6 +220,7 @@ astro dev logs --scheduler
 | `Login failed (18456)` | mot de passe ou login désactivé | `include/sql/91a_fix_logins.sql` |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
 | `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |
+| `Access is denied` sur `requirements.txt` ou `tests` | le dossier du projet est protégé en écriture (OneDrive, ZIP extrait, antivirus) | `docs/05_depannage.md` §0.4 |
 | `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
 | La connexion a disparu de l'UI | `astro dev kill` supprime la base Airflow | recréer les 2 connexions |
 

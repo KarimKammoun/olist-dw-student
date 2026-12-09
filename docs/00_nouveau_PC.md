@@ -251,6 +251,17 @@ Si `C:\dev` n'existe pas :
 New-Item -ItemType Directory -Path C:\dev -Force
 ```
 
+> **Vérifie tout de suite que le dossier accepte l'écriture** — Astro écrit dans le projet à
+> chaque `astro dev start` (il crée `tests\` et modifie `requirements.txt`). Si Windows
+> refuse, le démarrage échoue sur `Access is denied` :
+>
+> ```powershell
+> cd C:\dev\olist-dw-student
+> Set-Content .\__test.txt "ok"; Remove-Item .\__test.txt
+> ```
+>
+> Aucun message = c'est bon. Sinon : `docs/05_depannage.md` §0.4.
+
 > **Règle absolue : pas dans OneDrive.** Ni dans *Bureau*, ni dans *Documents* s'ils sont
 > synchronisés : OneDrive verrouille et remplace les fichiers pendant que Docker les lit. Les
 > symptômes sont des démarrages très lents, des fichiers manquants, des plantages Docker.
@@ -457,6 +468,7 @@ peuvent varier selon la version d'Airflow). Puis ouvre **http://localhost:8080**
 | `Ports are not available: ... 5432` | un PostgreSQL local ou Windows occupe le port | `astro config set postgres.port 5433` puis `astro dev start` |
 | `Ports are not available: ... 8080` | un autre programme occupe 8080 | `astro config set api-server.port 8090` puis ouvre `http://localhost:8090` |
 | `error during connect` / `dockerDesktopLinuxEngine` | Docker Desktop éteint, ou WSL cassé | ouvrir Docker Desktop, `wsl --shutdown`, relancer |
+| `Access is denied` sur `requirements.txt` ou `tests` | Astro écrit dans le dossier à chaque démarrage, et il est protégé (OneDrive, ZIP extrait, attribut lecture seule, antivirus) | `docs/05_depannage.md` §0.4 |
 | `this is not an Astro project directory` | tu n'es pas à la racine du projet | `cd C:\dev\olist-dw-student` et vérifie `Dockerfile` |
 
 ---

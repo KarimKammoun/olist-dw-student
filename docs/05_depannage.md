@@ -12,6 +12,7 @@ Chaque ligne suit le même schéma : **symptôme exact → cause → correction*
 | `failed to solve: … i/o timeout` ou `connection reset` sur un `apt-get` ou un `pip install` | même cause, sur un autre serveur (Debian, PyPI, Microsoft) | relancer ; au 3ᵉ échec, changer de réseau (partage de connexion) |
 | `port is already allocated` | un conteneur tourne déjà sur 8080 | `astro dev stop`, ou fermer ce qui occupe le port |
 | Le build repart de zéro à chaque `restart` | `--no-cache`, ou fichier modifié tôt dans le `Dockerfile` | ne pas mettre `--no-cache` ; l'ordre des couches est déjà optimisé |
+| `Access is denied` sur `requirements.txt` ou `tests` | le dossier du projet (ou le fichier) est en lecture seule : OneDrive, ZIP extrait, antivirus | §0.4 |
 
 ### 0.1 Le premier réflexe (suffit dans la majorité des cas)
 
@@ -51,6 +52,112 @@ obtenue, `astro dev restart` n'a plus besoin du réseau.
 
 `astro dev kill` ne résout pas un problème de téléchargement d'image, et il **supprime la
 base Airflow**, donc les connexions `mssql_raw` et `mssql_dbt` (à recréer ensuite).
+
+### 0.4 `Access is denied` sur `requirements.txt` ou sur `tests`
+
+Symptôme exact :
+
+```
+PS C:\dev\olist-dw-student-main> astro dev start
+Adding 'astro-run-dag' package to requirements.txt unsuccessful: open ./requirements.txt: Access is denied.
+Removing line 'astro-run-dag' package from requirements.txt unsuccessful: open ./requirements.txt: Access is denied.
+Error: error building, (re)creating or starting project containers:
+       Error response from daemon: mkdir C:\dev\olist-dw-student-main\tests: Access is denied.
+```
+
+**Ce n'est pas un problème du projet.** `astro dev start` **écrit** dans le dossier du
+projet, à chaque démarrage, avant même de construire l'image :
+
+| Écriture d'Astro | Pourquoi |
+|---|---|
+| il ajoute `astro-run-dag` à `requirements.txt` | c'est un paquet maison qu'il fait installer dans l'image ; il l'ajoute puis le retire |
+| il crée le dossier `tests\` | emplacement par défaut de ses tests de DAG (le projet n'en a pas, Astro le crée) |
+
+Windows refuse ces deux écritures. Le dossier (ou le fichier) est donc **protégé en
+écriture**. Quatre causes possibles, dans l'ordre de fréquence.
+
+#### Test 1 — le dossier accepte-t-il une écriture ?
+
+```powershell
+cd C:\dev\olist-dw-student-main
+Set-Content .\__test.txt "ok"
+Remove-Item .\__test.txt
+```
+
+- **Ça passe** → le dossier accepte l'écriture : le problème est le **fichier**
+  `requirements.txt` lui-même (attribut lecture seule). Va au test 3.
+- **`Access to the path ... is denied`** → le **dossier** est protégé. Continue au test 2.
+
+#### Test 2 — où est le dossier ?
+
+```powershell
+cd C:\dev\olist-dw-student
+Get-Location | Select-Object Path
+Get-Item . | Select-Object FullName, Attributes
+```
+
+`Attributes` contient `ReadOnly` ? Et le chemin passe-t-il par `OneDrive`, `Bureau`,
+`Documents`, `Téléchargements`, `C:\Program Files` ou `C:\Windows` ?
+
+- **Dans OneDrive / un dossier synchronisé** : c'est la cause la plus fréquente. La
+  synchronisation verrouille les fichiers, et Docker les lit pendant ce temps. Déplace le
+  projet **hors de toute synchronisation** : `C:\dev\olist-dw-student`.
+- **`Attributes` contient `ReadOnly`** : le dossier a été copié depuis un CD, une clé USB,
+  un partage réseau, ou extrait d'un ZIP qui a conservé l'attribut. Corrige :
+
+```powershell
+attrib -r -s C:\dev\olist-dw-student-main /s /d
+```
+
+  (`/s` = tous les sous-dossiers, `/d` = les dossiers eux-mêmes.)
+
+#### Test 3 — le fichier `requirements.txt` est-il en lecture seule ?
+
+```powershell
+Get-Item .\requirements.txt | Select-Object Name, Attributes, IsReadOnly
+```
+
+`IsReadOnly : True` → retire l'attribut :
+
+```powershell
+Set-ItemProperty .\requirements.txt -Name IsReadOnly -Value $false
+```
+
+Puis relance `astro dev start`.
+
+#### Test 4 — un antivirus ou « Accès contrôlé aux dossiers » bloque l'écriture
+
+Windows Defender a une fonction *Contrôle des dossiers* (Controlled folder access) qui
+interdit à un programme non autorisé d'écrire dans certains dossiers. Symptôme : le test 1
+échoue **même dans `C:\dev`**, et `attrib` ne change rien.
+
+*Sécurité Windows → Protection contre les virus et menaces → Gérer les ransomware →
+Accès contrôlé aux dossiers* : soit tu la désactives le temps du démarrage, soit tu ajoutes
+`astro.exe` et `Docker Desktop.exe` à la liste des applications autorisées.
+
+Même chose si un antivirus tiers (Avast, Kaspersky, ESET) « protège » le dossier : mets
+`C:\dev` en exclusion.
+
+#### Après la correction
+
+```powershell
+cd C:\dev\olist-dw-student
+astro dev start
+```
+
+Tu dois voir `Adding 'astro-run-dag' package to requirements.txt` **sans** `unsuccessful`,
+puis la construction de l'image.
+
+> **Deux mauvaises « solutions » à ne pas appliquer.** 1) Mettre `requirements.txt` en
+> lecture seule pour faire taire le message : Astro échouera quand même, et l'image n'aura
+> pas les paquets. 2) Refaire le projet ailleurs sans rien changer : le dossier neuf hérite
+> du même emplacement protégé.
+
+> **Si le dossier s'appelle `...-main`**, c'est probablement une archive ZIP téléchargée
+> depuis GitHub (`Download ZIP` → `olist-dw-student-main.zip`), pas un `git clone`. Ça
+> fonctionne, mais : pas de `git pull` pour les mises à jour, et Windows garde parfois
+> l'attribut lecture seule sur les fichiers extraits (test 2). La méthode recommandée reste
+> `git clone` (`docs/00_nouveau_PC.md` §5).
 
 ---
 
