@@ -124,6 +124,8 @@ GRANT ALTER, SELECT, INSERT, UPDATE, DELETE ON SCHEMA::marts   TO olist_dbt;
 
 GRANT SELECT ON sys.sql_expression_dependencies TO olist_dbt;
 GRANT VIEW DEFINITION ON DATABASE::OlistDW TO olist_dbt;
+GRANT VIEW DEFINITION ON SCHEMA::staging TO olist_dbt;
+GRANT VIEW DEFINITION ON SCHEMA::marts   TO olist_dbt;
 GO
 
 /* ------------------------------------------------------------------ 4. control */

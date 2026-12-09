@@ -1259,6 +1259,82 @@ terminal.
 
 ---
 
+### 3.2 Tous les modèles **table** échouent, les vues passent (erreur 229)
+
+C'est le cas le plus déroutant : `dbt run --select staging` construit **8 vues sur 9**,
+puis `dbt run --select marts` échoue sur **les 11 modèles** avec exactement le même message :
+
+```
+The SELECT permission was denied on the object 'sql_expression_dependencies',
+database 'mssqlsystemresource', schema 'sys'. (229)
+```
+
+#### Ce que dit vraiment ce message
+
+| Élément | Sens |
+|---|---|
+| `mssqlsystemresource` | **pas** `OlistDW` : c'est la base **cachée** de SQL Server, celle qui contient le catalogue `sys.*` |
+| `sql_expression_dependencies` | la vue système qui dit **quelle vue dépend de quelle table** |
+| `(229)` | *permission denied* : un **droit**, rien à voir avec le SQL |
+
+Le SQL des modèles est donc **bon**. Ce qui manque est un droit sur les objets système.
+
+#### Pourquoi seulement les modèles `table`
+
+`dbt-sqlserver` utilise cette vue système dans **deux** situations différentes :
+
+| Type de modèle | Ce que fait dbt | Lecture de `sys.sql_expression_dependencies` |
+|---|---|---|
+| **vue** (`staging`, `intermediate`) | `CREATE OR ALTER VIEW` | **non** → les vues se construisent |
+| **table** (`marts`) | il crée une vue temporaire `<modele>__dbt_tmp_vw`, la **supprime** d'abord, charge la table, renomme | **oui** : avant de supprimer une vue, dbt cherche celles qui en dépendent |
+
+Comme `dbt_project.yml` déclare `marts: +materialized: table`, **les 11 modèles marts**
+déclenchent la recherche, donc l'erreur 229. Ce n'est pas 11 bugs : c'est **1 droit manquant**.
+
+#### Correction
+
+`include/sql/93_fix_sql_expression_dependencies.sql` (SSMS, **authentification Windows**, `F5`) :
+
+```sql
+USE OlistDW;
+GO
+GRANT VIEW DEFINITION ON SCHEMA::staging TO olist_dbt;   -- minimum
+GRANT VIEW DEFINITION ON SCHEMA::marts   TO olist_dbt;
+GRANT VIEW DEFINITION TO olist_dbt;                       -- la base entière : definitif
+GO
+```
+
+`VIEW DEFINITION` = « le droit de lire la **définition** (le texte) des objets d'un autre
+utilisateur ». Lire la définition d'une vue est exactement ce que dbt demande ici.
+
+#### Vérifier et relancer
+
+```sql
+SELECT dp.permission_name, dp.state_desc,
+       CASE dp.class WHEN 3 THEN SCHEMA_NAME(dp.major_id) WHEN 0 THEN '(base)' END AS portee
+FROM sys.database_permissions dp
+JOIN sys.database_principals pr ON pr.principal_id = dp.grantee_principal_id
+WHERE pr.name = 'olist_dbt' AND dp.permission_name LIKE '%DEFINITION%';
+```
+
+Attendu : `VIEW DEFINITION` sur `staging`, `marts` et `(base)`. Puis :
+
+```bash
+cd /tmp/dbtsnap
+/usr/local/airflow/dbt_venv/bin/dbt run  --profiles-dir . --target docker --select marts
+/usr/local/airflow/dbt_venv/bin/dbt test --profiles-dir . --target docker
+```
+
+Attendu : `PASS=11` pour les marts, puis `PASS=147 ERROR=0 SKIP=0 TOTAL=147` pour
+`dbt build` (24 modèles + 123 tests).
+
+> **Si 229 revient alors que `VIEW DEFINITION` est accordé** : le `DENY` vient du login, pas
+> de l'utilisateur. Relancer `include/sql/91a_fix_logins.sql` (il recrée les GRANT) et
+> vérifier qu'aucun rôle ne porte de `DENY` sur ces objets.
+
+> **Ne pas « corriger » le symptôme** en passant les marts en `view` : on perd les tables du
+> TP3 (le cube lit des tables), et le TP noté attend `marts.*` en tables.
+
 ## 4. Le réflexe qui règle la moitié des cas
 
 Quand un test échoue sur une colonne qui *devrait* exister :

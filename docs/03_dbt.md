@@ -331,6 +331,16 @@ toute modification d'un modèle, sinon le script vérifie l'ancienne version.
 > Le script ne remplace pas `dbt build` : il dit **pourquoi** un modèle est rouge. La
 > reconstruction, elle, se fait avec `--select <modele>` (§7).
 
+### Cas particulier : les modèles `table` échouent, les vues passent
+
+Un message comme `The SELECT permission was denied on the object
+'sql_expression_dependencies', database 'mssqlsystemresource'` ne vient **pas** d'`OlistDW` :
+c'est le catalogue système de SQL Server. `dbt-sqlserver` le lit **uniquement** avant de
+reconstruire une **table** (il cherche les vues qui en dépendent). Les vues de `staging` se
+construisent donc, et les 11 tables de `marts` échouent toutes avec le même message : c'est
+**un** droit manquant (`VIEW DEFINITION`), pas 11 bugs. Correctif :
+`include/sql/93_fix_sql_expression_dependencies.sql`, détail dans `docs/05_depannage.md` §3.2.
+
 ---
 
 ## 8. Le TP3, section par section
