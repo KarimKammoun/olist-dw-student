@@ -223,6 +223,7 @@ astro dev logs --scheduler
 | `Login failed (18456)` | mot de passe oublié, changé, ou login désactivé | `include/sql/91a_fix_logins.sql` remet les mots de passe à `OlistIngest2026!` / `OlistDbt2026!` (`docs/07_connexions_airflow.md` §0) |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
 | `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |
+| `20002 ... TDS server connection failed (host.docker.internal)` | FreeTDS ne joint pas SQL Server (le `18456` joint est un leurre, ce n'est pas le mot de passe) | `docs/05_depannage.md` §1.0 |
 | `mkdir ...\tests: Access is denied` (les fichiers s'écrivent, `IsReadOnly` = `False`) | le partage de dossiers de Docker Desktop refuse la création du dossier | `docs/05_depannage.md` §0.5 : Docker Settings → Resources → File sharing, ajouter `C:\dev` |
 | `Access is denied` sur `requirements.txt` | attribut lecture seule hérité d'un ZIP | `scripts\fix_windows_permissions.ps1`, puis `docs/05_depannage.md` §0.4 |
 | `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
