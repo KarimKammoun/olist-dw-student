@@ -6,6 +6,9 @@ __pycache__/
 .pytest_cache/
 logs/
 airflow_settings.yaml.local
+# Astro lit ce fichier au demarrage pour (re)creer les connexions : il contient les
+# mots de passe en clair, donc il ne doit jamais partir sur GitHub.
+airflow_settings.yaml
 
 # --- dbt ---------------------------------------------------------------
 dags/dbt/olist/target/

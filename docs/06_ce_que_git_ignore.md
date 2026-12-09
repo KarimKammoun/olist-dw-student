@@ -17,6 +17,7 @@
 | `.venv/`, `__pycache__/`, `*.pyc`, `.pytest_cache/` | ❌ non | artefacts Python d'un venv local | rien |
 | `logs/` | ❌ non | logs Airflow | rien |
 | `airflow_settings.yaml.local` | ❌ non | réglages locaux facultatifs (aucun dans ce projet) | rien |
+| `airflow_settings.yaml` | ❌ non | **si tu le crées** : il fait recréer les connexions automatiquement, et contient les mots de passe en clair | facultatif, voir `docs/07_connexions_airflow.md` §4 |
 | `dags/dbt/olist/target/` | ❌ non | sortie d'un `dbt build` (compilation, `manifest.json`) | rien, recréé par dbt |
 | `dags/dbt/olist/logs/` | ❌ non | logs dbt | rien, recréé par dbt |
 | `dags/dbt/olist/dbt_packages/` | ❌ non | `dbt_utils`, téléchargé par `dbt deps` | rien : `dbt deps` le retélécharge |

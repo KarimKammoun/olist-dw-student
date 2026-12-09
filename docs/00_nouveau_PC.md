@@ -528,6 +528,10 @@ Dans l'interface : **Admin → Connections**. Cherche `mssql_raw` et `mssql_dbt`
 
 ### 10.2 Créer
 
+Si elles **disparaissent** régulièrement (après un `astro dev kill` ou un déplacement du
+dossier), la cause et les trois façons de les rendre permanentes sont dans
+`docs/07_connexions_airflow.md`.
+
 Bouton **+** (Add Connection), puis :
 
 | Champ | `mssql_raw` | `mssql_dbt` |
