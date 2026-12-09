@@ -52,6 +52,7 @@ dbt_olist = DbtDag(
     schedule=[raw_asset(t) for t in TABLES],   # starts when the 9 raw tables have been refreshed
     start_date=datetime(2025, 1, 1),
     catchup=False,
+    max_active_runs=1,        # never two dbt builds at once on the same database
     tags=["olist", "dbt"],
     default_args={"retries": 0},
     project_config=ProjectConfig(DBT_PROJECT),

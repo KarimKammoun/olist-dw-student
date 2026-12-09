@@ -100,10 +100,15 @@ Une ligne toutes les **100 000** lignes. Trois situations à distinguer :
 
 | Tentation | Pourquoi c'est faux |
 |---|---|
-| lancer les 9 DAGs **et** `run_all_raw_loads` | chaque table serait chargée deux fois en concurrence, et `check_rows` échouerait |
+| lancer les 9 DAGs **et** `run_all_raw_loads` | chaque table serait chargée deux fois en concurrence : `ValueError: Row counts differ` |
 | augmenter `batch_size` à 5 000 | SQL Server refuse : **1 000 lignes maximum** par `VALUES` |
-| cliquer plusieurs fois sur *Trigger* | deux exécutions simultanées se disputent `TRUNCATE` |
+| cliquer plusieurs fois sur *Trigger* | deux exécutions simultanées se disputent `TRUNCATE` (= la même erreur) |
 | relancer après 5 minutes « parce que c'est long » | on perd le travail en cours (le `commit` est à la fin) |
+
+> **Depuis cette version, les DAGs ont `max_active_runs=1`** : Airflow refuse de démarrer une
+> deuxième exécution tant que la première tourne. Le cas « deux exécutions en parallèle » ne
+> peut donc plus se produire — mais une exécution déjà lancée deux fois avant cette version
+> reste à nettoyer (§2.1 de `docs/05_depannage.md`).
 
 ### Vérifier que ça avance, sans l'interface
 

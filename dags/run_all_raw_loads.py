@@ -57,6 +57,8 @@ TABLES = [
     start_date=datetime(2025, 1, 1),
     schedule=None,        # triggered by hand, exactly like the nine loaders
     catchup=False,
+    max_active_runs=1,        # one run at a time: two runs would fight over TRUNCATE/
+                              # INSERT (raw.<table> must be loaded by a single run)
     tags=["olist", "raw", "orchestration"],
     doc_md=__doc__,
 )
