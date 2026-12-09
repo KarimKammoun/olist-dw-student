@@ -51,6 +51,13 @@ IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'olist_dbt_login
     CREATE LOGIN olist_dbt_login WITH PASSWORD = 'OlistDbt2026!', CHECK_POLICY = OFF;
 GO
 
+/* ---------------------------------------------------------- 2 bis. SAFE MODE
+   If PWDCOMPARE still returns 0 after this whole script, the ALTER below did not
+   take effect (an error further down, or a domain password policy). Use the
+   dedicated script instead: include/sql/92_set_passwords.sql - it contains only
+   the six statements that matter, each in its own batch, with a check before and
+   after. It changes nothing else. */
+
 /* ---------------------------------------------------------- 3. known password + unlocked
    CHECK_POLICY = OFF avoids "the password must be changed" (error 18487/18488).
    Change the two passwords below if you want your own, and keep .env + Airflow

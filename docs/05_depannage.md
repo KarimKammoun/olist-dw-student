@@ -899,6 +899,91 @@ Le formulaire Airflow n'affiche pas les caractères : un espace ajouté en fin d
 Ouvre la connexion, **efface** le champ mot de passe, retape-le à la main, **Save**, puis
 **Test**.
 
+### 1.2.6 `PWDCOMPARE` = 0 : le mot de passe stocké n'est pas le bon (fin du diagnostic)
+
+Résultat observé :
+
+```
+name                  ingest_ok  dbt_ok  is_locked  is_expired  must_change  bad_password_count
+olist_ingest_login        0         0        0          0           0              4
+olist_dbt_login           0         0        0          0           0              2
+```
+
+**C'est la réponse finale.** `PWDCOMPARE` renvoie `1` seulement si le hachage stocké
+correspond exactement au mot de passe testé. Ici : `0` pour les deux, avec aucun
+verrouillage, aucune expiration, aucun changement obligatoire.
+
+Ce que cela signifie, sans ambiguïté :
+
+| Fait | Preuve |
+|---|---|
+| les logins existent | `nb_logins_ici = 2` (§1.2.3) |
+| le mode mixte est actif | `windows_only = 0` (§1.2.3) |
+| la bonne instance est utilisée | `instance = KhaledKammoun\SQLEXPRESS` (§1.2.3) |
+| ils ne sont ni verrouillés, ni expirés, ni à changer | cette requête |
+| **le mot de passe stocké est autre chose** | `ingest_ok = 0`, `dbt_ok = 0` |
+
+`bad_password_count` = 4 et 2 confirme les tentatives refusées : SQL Server compte les échecs
+depuis que ces logins existent.
+
+#### Correction : 6 lignes de SQL
+
+Le script **`include/sql/92_set_passwords.sql`** ne fait que cela — il ne touche ni aux
+droits, ni aux bases, ni aux utilisateurs :
+
+```sql
+USE master;
+GO
+ALTER LOGIN olist_ingest_login WITH PASSWORD = 'OlistIngest2026!', CHECK_POLICY = OFF;
+GO
+ALTER LOGIN olist_dbt_login WITH PASSWORD = 'OlistDbt2026!', CHECK_POLICY = OFF;
+GO
+ALTER LOGIN olist_ingest_login WITH PASSWORD = 'OlistIngest2026!' UNLOCK;
+ALTER LOGIN olist_dbt_login    WITH PASSWORD = 'OlistDbt2026!' UNLOCK;
+GO
+```
+
+Chaque instruction est dans **son propre lot** (`GO`) : si l'une échoue, les suivantes
+s'exécutent quand même — c'est ce qui manquait dans `91a`, dont les erreurs pouvaient passer
+inaperçues en bas de l'onglet *Messages*.
+
+#### Vérification immédiate
+
+Relance la requête `PWDCOMPARE` : elle doit maintenant afficher **`1` et `1`**.
+
+Puis le test qui compte vraiment (une **nouvelle** connexion, en TCP) :
+
+```
+SSMS > Connect > Database Engine
+   Server name    : localhost,1433
+   Authentication : SQL Server Authentication
+   Login          : olist_ingest_login
+   Password       : OlistIngest2026!
+```
+
+Si cette connexion réussit et qu'Airflow échoue encore, alors seulement il s'agit du champ
+**Password** de la connexion Airflow (espace invisible, `!` saisi `1`) : §1.2.5.
+
+#### Si `PWDCOMPARE` reste à `0` après le script
+
+Deux possibilités, à tester dans cet ordre :
+
+1. **le script n'a pas tourné sur cette instance** — vérifie qu'il n'y a pas d'erreur rouge
+   dans l'onglet *Messages*, et que `USE master` est bien la première ligne exécutée ;
+2. **la politique de domaine réécrit le mot de passe** — sur un PC géré par une entreprise,
+   une stratégie de groupe peut imposer `CHECK_POLICY = ON`. Dans ce cas :
+
+```sql
+ALTER LOGIN olist_ingest_login WITH CHECK_POLICY = OFF;
+GO
+ALTER LOGIN olist_ingest_login WITH PASSWORD = 'OlistIngest2026!';
+GO
+SELECT PWDCOMPARE('OlistIngest2026!', password_hash) FROM sys.sql_logins WHERE name = 'olist_ingest_login';
+GO
+```
+
+Une fois `1` obtenu, la connexion Airflow fonctionne avec ce mot de passe.
+
 ### 1.3 `.env` ne contient aucun mot de passe (et ce n'est pas un problème)
 
 Question fréquente : « le `.env` ne contient pas le mot de passe ». **C'est normal et
