@@ -512,7 +512,7 @@ peuvent varier selon la version d'Airflow). Puis ouvre **http://localhost:8080**
 | `Ports are not available: ... 5432` | un PostgreSQL local ou Windows occupe le port | `astro config set postgres.port 5433` puis `astro dev start` |
 | `Ports are not available: ... 8080` | un autre programme occupe 8080 | `astro config set api-server.port 8090` puis ouvre `http://localhost:8090` |
 | `error during connect` / `dockerDesktopLinuxEngine` | Docker Desktop éteint, ou WSL cassé | ouvrir Docker Desktop, `wsl --shutdown`, relancer |
-| `Access is denied` sur `requirements.txt` ou `tests` | Astro écrit dans le dossier à chaque démarrage, et il est protégé (OneDrive, ZIP extrait, attribut lecture seule, antivirus) | `docs/05_depannage.md` §0.4 |
+| `Access is denied` / `mkdir ...\tests: Access is denied` | Astro écrit dans le dossier à chaque démarrage. Deux cas distincts : attribut lecture seule (§0.4) ou partage de dossiers Docker Desktop (§0.5) | `docs/05_depannage.md` §0.4 et §0.5 |
 | `this is not an Astro project directory` | tu n'es pas à la racine du projet | `cd C:\dev\olist-dw-student` et vérifie `Dockerfile` |
 
 ---
