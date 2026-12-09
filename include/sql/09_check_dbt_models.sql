@@ -102,15 +102,28 @@ BEGIN CATCH
 END CATCH
 
 -- dbt-sqlserver reads this catalog view before rebuilding a TABLE model (it looks for
--- the views depending on it). Without the right, the 8 marts fail with error 229 while
--- the 9 staging views build fine: the most misleading dbt error of the project.
+-- the views depending on it). It needs TWO permissions (Microsoft documentation):
+--     SELECT on sys.sql_expression_dependencies  AND  VIEW DEFINITION on the database
+-- With none of them: error 229. With VIEW DEFINITION only: the view works but returns
+-- 0 rows, so this probe must test the GRANT as well, not only the readability.
 BEGIN TRY
     EXEC('SELECT TOP 1 * FROM sys.sql_expression_dependencies');
-    PRINT '  sys.sql_expression_depend.: OK';
+    IF EXISTS (SELECT 1 FROM sys.database_permissions dp
+               JOIN sys.database_principals pr ON pr.principal_id = dp.grantee_principal_id
+               WHERE pr.name = 'olist_dbt' AND dp.state = 'G' AND dp.class = 0
+                 AND dp.permission_name = 'VIEW DEFINITION')
+        PRINT '  sys.sql_expression_depend.: OK (SELECT + VIEW DEFINITION)';
+    ELSE
+    BEGIN
+        PRINT '  sys.sql_expression_depend.: lisible, MAIS VIEW DEFINITION manque';
+
+        PRINT '        -> les modeles TABLE (marts) echoueront en 229';
+        PRINT '        -> include/sql/93_fix_sql_expression_dependencies.sql';
+    END
 END TRY
 BEGIN CATCH
     PRINT '  sys.sql_expression_depend.: ECHEC -> ' + ERROR_MESSAGE();
-    PRINT '        -> erreur 229 : il manque VIEW DEFINITION a olist_dbt.';
+    PRINT '        -> erreur 229 : SELECT sur la vue systeme manquant.';
     PRINT '        -> include/sql/93_fix_sql_expression_dependencies.sql';
 END CATCH
 GO

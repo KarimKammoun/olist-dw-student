@@ -91,14 +91,17 @@ GRANT CREATE TABLE, CREATE VIEW TO olist_dbt;
 GRANT ALTER, SELECT, INSERT, UPDATE, DELETE ON SCHEMA::staging TO olist_dbt;
 GRANT ALTER, SELECT, INSERT, UPDATE, DELETE ON SCHEMA::marts   TO olist_dbt;
 -- dbt-sqlserver reads sys.sql_expression_dependencies before rebuilding a TABLE model
--- (to find the views depending on it). Reading the body of another schema's objects
--- needs VIEW DEFINITION on the object AND on the schema: without the two lines below,
--- every table model fails with
+-- (it looks for the views depending on it). Microsoft documents TWO permissions for
+-- that catalog view, and BOTH are required:
+--     VIEW DEFINITION on the DATABASE
+--     SELECT on sys.sql_expression_dependencies
+-- With only one of them, every table model fails with
 --     The SELECT permission was denied on the object 'sql_expression_dependencies',
 --     database 'mssqlsystemresource', schema 'sys'. (229)
--- (the views still build: they are created with CREATE OR ALTER, no lookup needed).
+-- while the view models build fine (CREATE OR ALTER VIEW needs no lookup).
 GRANT SELECT ON sys.sql_expression_dependencies TO olist_dbt;
 GRANT VIEW DEFINITION ON DATABASE::OlistDW TO olist_dbt;
+-- in addition, so that every metadata lookup (SSMS, sp_help) works for this login:
 GRANT VIEW DEFINITION ON SCHEMA::staging TO olist_dbt;
 GRANT VIEW DEFINITION ON SCHEMA::marts   TO olist_dbt;
 GO
