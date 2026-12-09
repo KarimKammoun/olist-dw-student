@@ -76,7 +76,33 @@ projet, à chaque démarrage, avant même de construire l'image :
 Windows refuse ces deux écritures. Le dossier (ou le fichier) est donc **protégé en
 écriture**. Quatre causes possibles, dans l'ordre de fréquence.
 
-#### Test 1 — le dossier accepte-t-il une écriture ?
+#### Le raccourci : le script
+
+Il fait les quatre tests d'un coup, corrige ce qui est corrigeable et affiche un verdict.
+Il ne modifie aucun fichier du projet :
+
+```powershell
+cd C:\dev\olist-dw-student-main
+.\scripts\fix_windows_permissions.ps1
+```
+
+Sortie possible : `TOUT EST BON : le dossier accepte les ecritures.` → relance
+`astro dev start`. Sinon, il indique la cause (dossier synchronisé, attributs, accès contrôlé
+aux dossiers) et la commande suivante.
+
+Si l'accès est refusé par la stratégie d'exécution de PowerShell (`... n'est pas signé`) :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\fix_windows_permissions.ps1
+```
+
+En dernier recours, en **administrateur** :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\fix_windows_permissions.ps1 -TakeOwnership
+```
+
+#### À la main : test 1 — le dossier accepte-t-il une écriture ?
 
 ```powershell
 cd C:\dev\olist-dw-student-main
@@ -153,11 +179,75 @@ puis la construction de l'image.
 > pas les paquets. 2) Refaire le projet ailleurs sans rien changer : le dossier neuf hérite
 > du même emplacement protégé.
 
-> **Si le dossier s'appelle `...-main`**, c'est probablement une archive ZIP téléchargée
-> depuis GitHub (`Download ZIP` → `olist-dw-student-main.zip`), pas un `git clone`. Ça
-> fonctionne, mais : pas de `git pull` pour les mises à jour, et Windows garde parfois
-> l'attribut lecture seule sur les fichiers extraits (test 2). La méthode recommandée reste
-> `git clone` (`docs/00_nouveau_PC.md` §5).
+> **Si le dossier s'appelle `...-main`**, c'est une archive ZIP téléchargée depuis GitHub
+> (`Download ZIP` → `olist-dw-student-main.zip`), pas un `git clone`. Voir §0.6 juste en
+> dessous : l'archive elle-même est saine, c'est l'**extraction** qui pose problème.
+
+### 0.6 Travailler depuis le ZIP de GitHub (`...-main`)
+
+On peut tout à fait utiliser le projet sans Git : l'archive contient **les 121 entrées** du
+dépôt, y compris les 9 fichiers de données (110 Mo). Une seule chose manque, comme avec un
+`git clone` : **`.env`** (il n'est pas versionné, `docs/06_ce_que_git_ignore.md`).
+
+#### Étape 1 — extraire proprement
+
+Un clic droit → **Extraire tout...** dans Windows, puis le dossier `Téléchargements` : c'est
+précisément là que les problèmes de droits apparaissent (dossier synchronisé, contenu de
+`Téléchargements` protégé, attributs hérités de l'archive).
+
+Extrais plutôt vers un dossier simple, hors synchronisation :
+
+```powershell
+cd C:\dev
+Expand-Archive -Path "$env:USERPROFILE\Downloads\olist-dw-student-main.zip" -DestinationPath C:\dev -Force
+cd C:\dev\olist-dw-student-main
+```
+
+`Expand-Archive` n'est pas parfait sur les attributs ; c'est le script qui s'en occupe.
+
+> **Dossier imbriqué ?** Si l'archive a été extraite avec l'option « Extraire tout » de
+> Windows, tu obtiens parfois `C:\dev\olist-dw-student-main\olist-dw-student-main`. Vérifie
+> d'être au niveau du `Dockerfile` :
+>
+> ```powershell
+> Get-ChildItem C:\dev\olist-dw-student-main
+> ```
+>
+> Tu dois voir `Dockerfile`, `.astro`, `dags`, `include`, `requirements.txt`. Sinon,
+> descends d'un niveau (`cd .\olist-dw-student-main`) ou remonte.
+
+#### Étape 2 — rendre le dossier écrivable, puis vérifier
+
+```powershell
+cd C:\dev\olist-dw-student-main
+.\scripts\fix_windows_permissions.ps1
+```
+
+Attendu : `TOUT EST BON : le dossier accepte les ecritures.`
+
+#### Étape 3 — créer `.env` et démarrer
+
+```powershell
+cd C:\dev\olist-dw-student-main
+Copy-Item .env.example .env
+Get-Content .env | Select-String "TEST_CONNECTION"
+astro dev start
+```
+
+Attendu sur la première ligne d'Astro : `Adding 'astro-run-dag' package to requirements.txt`
+**sans** le mot `unsuccessful`, puis la construction de l'image.
+
+#### Ce qu'on perd sans Git (et comment le rattraper)
+
+| Sans `git clone` | Conséquence | Solution |
+|---|---|---|
+| pas de `git pull` | pour récupérer une mise à jour, il faut re-télécharger le ZIP et comparer à la main | quand le projet est stable, un `git clone` reste plus simple |
+| pas d'historique | impossible de voir ce qui a changé entre deux versions | `git clone` |
+| pas de `git status` | on ne sait pas si un fichier a été modifié depuis l'extraction | `git clone` |
+| attributs parfois hérités du ZIP | `Access is denied` | étape 2 ci-dessus |
+
+Le code, les données et les scripts SQL, eux, sont **identiques** : les compteurs attendus
+(`99 441` commandes, `PASS=147`) ne changent pas.
 
 ---
 

@@ -63,6 +63,7 @@ identiques sauf le login (détail : `docs/02_airflow.md`) :
 | `docs/00_nouveau_PC.md` | **ouvrir le projet sur un autre PC** : une étape = un test qui dit si c'est déjà fait, puis l'installation seulement si besoin | à suivre dans l'ordre sur une machine neuve |
 | `docs/06_ce_que_git_ignore.md` | **ce que GitHub ne télécharge pas** : `.env`, les artefacts de build, et pourquoi ce n'est pas un problème | à lire si un fichier semble manquer après un `git clone` |
 | `docs/GUIDE_COMPLET.md` | **tout le projet expliqué depuis zéro** : vocabulaire, parcours d'une donnée, chaque fichier et son code, et les réponses aux 20 questions du TP3 | à lire en premier si tu veux comprendre, pas seulement exécuter |
+| `scripts/fix_windows_permissions.ps1` | **répare `Access is denied` au démarrage** : diagnostic (OneDrive, attributs, antivirus), retrait des attributs lecture seule, tests d'écriture réels, verdict | `astro dev start` échoue sur `mkdir ...\tests: Access is denied` |
 | `scripts/export_code.py` | génère `PROJECT_CODE.txt` : **tout le code dans un seul fichier texte**, avec l'arborescence puis le chemin exact avant chaque fichier | `python scripts/export_code.py` |
 
 ---
@@ -221,7 +222,7 @@ astro dev logs --scheduler
 | `Login failed (18456)` | mot de passe ou login désactivé | `include/sql/91a_fix_logins.sql` |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
 | `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |
-| `Access is denied` sur `requirements.txt` ou `tests` | le dossier du projet est protégé en écriture (OneDrive, ZIP extrait, antivirus) | `docs/05_depannage.md` §0.4 |
+| `Access is denied` sur `requirements.txt` ou `tests` | le dossier du projet est protégé en écriture (OneDrive, ZIP extrait, antivirus) | `scripts\fix_windows_permissions.ps1`, puis `docs/05_depannage.md` §0.4 |
 | `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
 | La connexion a disparu de l'UI | `astro dev kill` supprime la base Airflow | recréer les 2 connexions |
 
