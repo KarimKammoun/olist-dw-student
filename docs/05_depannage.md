@@ -653,7 +653,7 @@ WHERE name IN ('olist_ingest_login','olist_dbt_login');   -- is_disabled = 0
 Puis, dans Airflow, **Test** sur `mssql_raw`. S'il passe, c'était bien le mode
 d'authentification.
 
-### 1.2 bis `diagnose.py` : les 3 premières lignes sont vertes, `login refused (18456)`
+### 1.2.1 `diagnose.py` : le réseau est vert, `login refused (18456)`
 
 C'est **le** cas typique, et il est enfin sans ambiguïté :
 
@@ -698,7 +698,7 @@ Attendu : `OK MsSqlHook connected as olist_ingest_login on OlistDW` puis
 > `host.docker.internal`, ni le port ne sont en cause. Toute modification de ces réglages est
 > du temps perdu.
 
-### 1.2 ter `No module named 'airflow'` en lançant `diagnose.py`
+### 1.2.2 `No module named 'airflow'` en lançant `diagnose.py`
 
 ```
 PS> python include/olist_raw/diagnose.py
@@ -721,9 +721,9 @@ exit                                              # on ressort
 Le prompt change : `PS C:\...>` (Windows) devient `astro@<id>:/usr/local/airflow$`
 (conteneur). C'est le repère à surveiller. Tant que tu vois `PS`, tu es sur Windows.
 
-### 1.2 quater « toutes mes requêtes SQL renvoient 0 »
+### 1.2.3 « toutes mes requêtes SQL renvoient 0 »
 
-Symptôme : après avoir exécuté les requêtes de contrôle (§1.2, §1.2 bis), **toutes** renvoient
+Symptôme : après avoir exécuté les requêtes de contrôle (§1.2, §1.2.1), **toutes** renvoient
 `0` — y compris `SERVERPROPERTY('IsIntegratedSecurityOnly')` (censé valoir `1` ou `0`) et
 `PWDCOMPARE`.
 
@@ -777,7 +777,7 @@ Attendu typiquement :
 > laquelle tu es connecté, alors **ce n'est pas l'instance qui répond sur 1433** : tu as créé
 > (ou réparé) les logins sur une autre instance. C'est le scénario de la section suivante.
 
-### 1.2 quinquies Deux instances SQL Server : la cause cachée
+### 1.2.4 Deux instances SQL Server : la cause cachée
 
 Un PC peut avoir **plusieurs instances** : `SQLEXPRESS` (installée par `winget` ou le
 programme d'installation) et une instance par défaut, souvent installée avec les outils
@@ -806,7 +806,7 @@ SELECT @@SERVERNAME AS instance_sur_1433,
 
 | Résultat | Verdict |
 |---|---|
-| `instance_connectee` = `instance_sur_1433` | une seule instance : le problème est ailleurs (§1.2, §1.2 bis) |
+| `instance_connectee` = `instance_sur_1433` | une seule instance : le problème est ailleurs (§1.2, §1.2.1) |
 | **noms différents** | **deux instances** : les logins ont été créés sur la mauvaise |
 
 Depuis PowerShell, pour la liste brute des instances et des ports :
@@ -832,6 +832,72 @@ veux utiliser (SQL Server Configuration Manager → *Protocols* → *TCP/IP* →
 
 Après la correction, `diagnose.py` doit passer de `FAILED ... 18456` à
 `OK MsSqlHook connected`.
+
+### 1.2.5 `windows_only = 0`, les deux logins présents, et pourtant `18456`
+
+C'est l'état exact que montre la table de contrôle de §1.2.3 :
+
+```
+k               v
+instance        KhaledKammoun\SQLEXPRESS
+port_session    NULL          <- session locale, pas de port TCP : normal
+windows_only    0             <- mode mixte ACTIF : les logins SQL sont autorisés
+nb_logins_ici   2             <- les DEUX logins existent sur cette instance
+```
+
+**Le mode d'authentification est donc hors de cause, et les logins existent.** Il ne reste
+qu'une chose : **le mot de passe stocké n'est pas celui de la connexion Airflow**, ou le
+login n'est pas utilisable pour une autre raison (verrouillé, expiré, changement obligatoire).
+
+> `port_session = NULL` : ce n'est pas une erreur. La requête tourne dans SSMS par mémoire
+> partagée (session locale), pas par TCP. Ça n'indique rien sur le port 1433.
+
+#### Vérifier les 3 causes restantes, en une requête
+
+```sql
+SELECT name,
+       PWDCOMPARE('OlistIngest2026!', password_hash) AS ingest_ok,   -- 1 attendu
+       PWDCOMPARE('OlistDbt2026!',    password_hash) AS dbt_ok,      -- 1 attendu
+       LOGINPROPERTY(name, 'IsLocked')         AS is_locked,         -- 0 attendu
+       LOGINPROPERTY(name, 'IsExpired')        AS is_expired,        -- 0 attendu
+       LOGINPROPERTY(name, 'IsMustChange')     AS must_change,       -- 0 attendu
+       LOGINPROPERTY(name, 'BadPasswordCount') AS bad_password_count -- 0 attendu
+FROM sys.sql_logins
+WHERE name IN ('olist_ingest_login', 'olist_dbt_login');
+```
+
+| Résultat | Cause | Correction |
+|---|---|---|
+| `ingest_ok = 0` | le mot de passe stocké **n'est pas** `OlistIngest2026!` | relancer `91a_fix_logins.sql` (il le force), puis revérifier |
+| `is_locked = 1` | trop d'échecs : le login est verrouillé | `ALTER LOGIN olist_ingest_login WITH PASSWORD='OlistIngest2026!' UNLOCK;` |
+| `is_expired = 1` ou `must_change = 1` | mot de passe expiré ou à changer | relancer `91a` (`CHECK_POLICY = OFF` supprime ces drapeaux) |
+| **tout est bon** (`1`, `1`, `0`, `0`, `0`) | le login fonctionne **vraiment** | le problème est **côté Airflow** : mot de passe saisi différemment dans la connexion (espace, majuscule, copier-coller). Éditer `mssql_raw` et **retenir** le mot de passe |
+
+#### Le test indépendant d'Airflow
+
+Il ne dépend d'aucune connexion Airflow, uniquement de SQL Server :
+
+```
+SSMS > Connect > Database Engine
+   Server name    : localhost,1433
+   Authentication : SQL Server Authentication
+   Login          : olist_ingest_login
+   Password       : OlistIngest2026!
+```
+
+| Résultat | Conclusion |
+|---|---|
+| ✅ ça entre | SQL Server et le mot de passe sont bons → **c'est la connexion Airflow** qui contient un autre mot de passe (souvent un espace ou une majuscule) |
+| ❌ `18456` **ici aussi** | le mot de passe stocké n'est réellement pas celui-là → `PWDCOMPARE` ci-dessus le confirme, relancer `91a` |
+
+> **Sans interface** : `sqlcmd -S localhost,1433 -U olist_ingest_login -P "OlistIngest2026!" -d OlistDW -C -Q "SELECT SUSER_NAME()"`
+
+#### Piège fréquent : un espace dans le champ Password d'Airflow
+
+Le formulaire Airflow n'affiche pas les caractères : un espace ajouté en fin de champ, ou un
+`!` devenu `1`, produit exactement `18456` avec une configuration par ailleurs correcte.
+Ouvre la connexion, **efface** le champ mot de passe, retape-le à la main, **Save**, puis
+**Test**.
 
 ### 1.3 `.env` ne contient aucun mot de passe (et ce n'est pas un problème)
 

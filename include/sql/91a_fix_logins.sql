@@ -103,6 +103,21 @@ EXECUTE AS USER = 'olist_ingest';
 REVERT;
 GO
 
+PRINT '--- 5 bis. password really stored? -----------------------------------';
+-- The decisive check: PWDCOMPARE returns 1 only if the stored hash is exactly
+-- that password. If it returns 0 (or NULL), the ALTER LOGIN did not take effect
+-- and Airflow will keep failing with 18456 whatever the connection says.
+SELECT name,
+       PWDCOMPARE('OlistIngest2026!', password_hash) AS ingest_ok,   -- expect 1
+       PWDCOMPARE('OlistDbt2026!',    password_hash) AS dbt_ok,      -- expect 1
+       LOGINPROPERTY(name, 'IsLocked')      AS is_locked,            -- expect 0
+       LOGINPROPERTY(name, 'IsExpired')     AS is_expired,           -- expect 0
+       LOGINPROPERTY(name, 'IsMustChange')  AS must_change,          -- expect 0
+       LOGINPROPERTY(name, 'BadPasswordCount') AS bad_password_count -- expect 0
+FROM sys.sql_logins
+WHERE name IN ('olist_ingest_login', 'olist_dbt_login');
+GO
+
 PRINT '--- 6. after ---------------------------------------------------------';
 SELECT name, is_disabled FROM sys.server_principals
 WHERE name IN ('olist_ingest_login', 'olist_dbt_login');
