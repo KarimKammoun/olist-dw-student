@@ -107,6 +107,8 @@ astro dev bash
 ```
 ```bash
 rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && cd /tmp/dbtsnap
+export DBT_USER="olist_dbt_login"
+export DBT_PASSWORD="OlistDbt2026!"
 /usr/local/airflow/dbt_venv/bin/dbt deps --profiles-dir . >/dev/null
 /usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
 ```
@@ -191,18 +193,22 @@ Toutes les dimensions ont une **clé de substitution** (MD5 de la clé naturelle
 ## 5. Commandes du quotidien
 
 ```bash
+# dans /tmp/dbtsnap (voir 3.3), avec DBT_PASSWORD exporté
+export DBT_USER="olist_dbt_login"
+export DBT_PASSWORD="OlistDbt2026!"
+
 # tout construire + tester
-dbt build --profiles-dir . --target docker
+/usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
 
 # un seul modèle, puis ses tests
-dbt run  --select fact_sales --profiles-dir . --target docker
-dbt test --select fact_sales --profiles-dir . --target docker
+/usr/local/airflow/dbt_venv/bin/dbt run  --profiles-dir . --target docker --select fact_sales
+/usr/local/airflow/dbt_venv/bin/dbt test --profiles-dir . --target docker --select fact_sales
 
 # lignage et documentation
-dbt docs generate --profiles-dir .
+/usr/local/airflow/dbt_venv/bin/dbt docs generate --profiles-dir .
 
 # lister les modèles avec leur schéma et leur matérialisation (livrable du TP3)
-dbt list --resource-type model --output json --profiles-dir . --target docker
+/usr/local/airflow/dbt_venv/bin/dbt list --profiles-dir . --target docker --resource-type model --output json
 ```
 
 ```powershell
@@ -218,6 +224,9 @@ astro dev logs --scheduler
 | Symptôme | Cause | Correction |
 |---|---|---|
 | `TLS handshake timeout` sur `astrocrpublic.azurecr.io` | Docker n'arrive pas au registre distant (réseau, VPN, antivirus) | relancer `astro dev restart` ; sinon `docs/05_depannage.md` §0 |
+| `dbt_olist` : beaucoup de modèles rouges | un modèle rouge rend rouges **tous ceux qui en dépendent** (la vue Grid trie les colonnes par ordre alphabétique, pas par dépendance) | `include/sql/09_check_dbt_models.sql` : message exact des 24 modèles + contrôle des **droits** (`docs/05_depannage.md` §3.0) |
+| `env_var: DBT_PASSWORD not found` | `dbt` lancé à la main dans le conteneur : Airflow ne met pas les mots de passe dans l'environnement | `export DBT_PASSWORD="OlistDbt2026!"` avant `dbt` (`docs/05_depannage.md` §3.0) |
+| `The SELECT permission was denied` / `CREATE VIEW permission denied` | droits manquants pour `olist_dbt_login` : **tous** les modèles échouent | section **0 bis** de `include/sql/09_check_dbt_models.sql`, puis `docs/05_depannage.md` §1.2.6 |
 | `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` |
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
 | `Login failed (18456)` (réseau OK dans `diagnose.py`) | mot de passe différent, login désactivé, ou mode Windows seul | `include/sql/91a_fix_logins.sql` traite les trois (`docs/05_depannage.md` §1.2.1) |

@@ -270,7 +270,9 @@ périmètre ciblé sur les modèles touchés.
 ## 7. Lancer et lire un build
 
 ```bash
-dbt build --profiles-dir . --target docker
+export DBT_USER="olist_dbt_login"
+export DBT_PASSWORD="OlistDbt2026!"   # hors du projet : profiles.yml lit $DBT_PASSWORD
+/usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker
 ```
 
 À lire dans la sortie :
@@ -284,6 +286,50 @@ dbt build --profiles-dir . --target docker
 
 `dbt docs generate` produit la documentation et le **graphe de lignage** (`dbt docs serve`
 pour l'ouvrir) : `raw` → `stg_*` → `int_*` → `dim_*` → `fact_*`.
+
+---
+
+## 7 bis. Vérifier les 24 modèles sans dbt (script généré)
+
+Quand `dbt_olist` échoue, l'erreur réelle est dans le log d'**une** tâche, et dbt **s'arrête au
+premier** échec. Le script `include/sql/09_check_dbt_models.sql` fait mieux : il contient le SQL
+des 24 modèles et les vérifie **tous**, en une exécution SSMS.
+
+| Étape du script | Ce qu'il fait |
+|---|---|
+| 0 | vérifie que les schémas `staging` et `marts` existent |
+| **0 bis** | teste les **3 droits** de dbt : `CREATE VIEW` (staging), `CREATE TABLE` (marts), `SELECT` (raw) |
+| 1 | liste les objets réellement présents dans `staging` / `marts` |
+| **2** | pour chaque modèle : `CREATE VIEW staging.__dbt_check__ AS <SQL du modèle>`, puis `SELECT TOP 0` (compilation), puis `DROP VIEW` |
+| 3 | comment lire le résultat |
+
+Le message affiché est **celui de SQL Server**, donc celui que dbt montre. Rien n'est modifié
+dans l'entrepôt : la vue de travail est supprimée dans tous les cas, y compris en cas d'erreur.
+
+### Il est généré, pas écrit à la main
+
+Le script contient le SQL des 24 modèles : il deviendrait faux dès la première modification d'un
+modèle. Il est produit par `scripts/render_dbt_to_sql.py`, qui relit `models/`, évalue le Jinja,
+résout `ref()` et `source()`, puis écrit le fichier.
+
+```powershell
+cd C:\Users\khale\dev\olist-dw-student-main
+python scripts\render_dbt_to_sql.py
+```
+
+Attendu : `include/sql/09_check_dbt_models.sql wrote: 24 models, … lines`. À relancer après
+toute modification d'un modèle, sinon le script vérifie l'ancienne version.
+
+| Point technique | Pourquoi |
+|---|---|
+| `CREATE VIEW` passe par `EXEC(...)` | en T-SQL, `CREATE VIEW` doit être la **première** instruction de son lot |
+| `SELECT TOP 0` et non `SELECT *` | aucune ligne n'est lue, mais la requête est compilée : c'est là que SQL Server vérifie les noms |
+| l'ordre suit les dépendances | `stg_*` → `int_*` → `dim_*` / `fact_*` : le premier `ECHEC` est la cause, les suivants sont la cascade |
+| l'ordre du script ≠ l'ordre de la grille | la vue **Grid** d'Airflow trie les colonnes par ordre alphabétique (`dim_`, `fact_`, `int_`, `stg_`), pas par dépendance : c'est pourquoi un `stg_*` rouge tout à droite peut être la cause |
+| le script utilise l'utilisateur connecté | connecté en **authentification Windows**, il teste les droits de l'admin ; connecté avec `olist_dbt_login`, il teste les vrais |
+
+> Le script ne remplace pas `dbt build` : il dit **pourquoi** un modèle est rouge. La
+> reconstruction, elle, se fait avec `--select <modele>` (§7).
 
 ---
 

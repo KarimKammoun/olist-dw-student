@@ -1,5 +1,12 @@
 # Credentials come from environment variables, never from this file.
-#   Windows (PowerShell):  $env:DBT_USER="olist_dbt_login"; $env:DBT_PASSWORD="..."
+#   Windows (PowerShell), before `dbt debug`:
+#       $env:DBT_USER="olist_dbt_login"
+#       $env:DBT_PASSWORD="OlistDbt2026!"
+#
+# INSIDE THE CONTAINER (`astro dev bash`), DBT_PASSWORD is NOT set: Airflow keeps the
+# passwords in its encrypted Connections, never in the shell environment. Export it in
+# the same terminal before running dbt by hand, otherwise the profile fails with:
+#     env_var: DBT_PASSWORD not found
 olist:
   target: dev
   outputs:
@@ -16,7 +23,10 @@ olist:
       encrypt: true
       trust_cert: true
       threads: 4
-    # dbt run by Cosmos inside the Astro containers (TP 7)
+    # dbt run by Cosmos inside the Astro containers (TP 7).
+    # Cosmos does NOT read this file: it builds the profile from the Airflow connection
+    # mssql_dbt. This output exists for `dbt build --target docker` typed by hand in
+    # `astro dev bash`, where DBT_PASSWORD must be exported first (see the header).
     docker:
       type: sqlserver
       driver: "ODBC Driver 18 for SQL Server"
