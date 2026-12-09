@@ -84,6 +84,9 @@ Test-NetConnection localhost -Port 1433     # TcpTestSucceeded : True (mais voir
 >
 > `False` ici alors que `localhost` est `True` = SQL Server n'écoute qu'en local
 > (`docs/05_depannage.md` §1.0, étape 1 bis).
+>
+> **Prends l'adresse de la carte `Wi-Fi` ou `Ethernet`**, jamais `VMware Network Adapter
+> VMnet*` ni `vEthernet (WSL)` : une adresse de carte virtuelle ne prouve rien.
 
 Dans SSMS : *Connect → Database Engine*, serveur **`localhost,1433`** (la virgule force
 TCP), authentification **SQL Server**, login `olist_ingest_login`.

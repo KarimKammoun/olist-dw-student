@@ -432,6 +432,9 @@ Test-NetConnection 192.168.1.20 -Port 1433      # remplace par TON adresse
 `False` sur cette deuxième commande alors que `localhost` est `True` = SQL Server n'écoute
 qu'en local, et le conteneur ne pourra jamais le joindre (`docs/05_depannage.md` §1.0).
 
+Prends l'adresse de la carte **`Wi-Fi` ou `Ethernet`** : une adresse `VMware Network Adapter
+VMnet*` ou `vEthernet (WSL)` est une carte virtuelle et ne prouve rien.
+
 Si c'est `False` : le service n'est pas redémarré, ou le port n'est pas fixé, ou le pare-feu
 bloque. Reprends 7.1 dans l'ordre.
 
