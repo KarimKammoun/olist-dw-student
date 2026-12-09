@@ -230,6 +230,7 @@ astro dev logs --scheduler
 | `CREATE VIEW permission denied` | droits manquants pour `olist_dbt_login` : **tous** les modèles échouent | `include/sql/91a_fix_logins.sql` |
 | `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` |
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
+| `Invalid object name 'staging.stg_geolocation'` après `--select marts` | `--select marts` ne construit que `marts` ; `stg_geolocation` est le seul modèle `staging` en **table**, donc il n'avait pas été créé | `dbt run --select staging` puis `--select marts` (`docs/05_depannage.md` §3.1 bis) |
 | `Login failed (18456)` (réseau OK dans `diagnose.py`) | mot de passe différent, login désactivé, ou mode Windows seul | `include/sql/91a_fix_logins.sql` traite les trois (`docs/05_depannage.md` §1.2.1) |
 | `No module named 'airflow'` sur `diagnose.py` | lancé dans PowerShell au lieu du conteneur | `astro dev bash` puis relancer (`docs/05_depannage.md` §1.2.2) |
 | `PWDCOMPARE` = `0` (le mot de passe stocké n'est pas celui de la connexion) | les logins existent et le mode mixte est bon, seul le mot de passe diffère | `include/sql/92_set_passwords.sql`, puis `PWDCOMPARE` doit valoir `1` (`docs/05_depannage.md` §1.2.6) |

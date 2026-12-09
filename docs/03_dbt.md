@@ -284,6 +284,12 @@ export DBT_PASSWORD="OlistDbt2026!"   # hors du projet : profiles.yml lit $DBT_P
 | **`SKIP`** | modèle **jamais construit**, parce qu'un test en amont a échoué — c'est le piège : un `SKIP` n'est pas un succès |
 | `Done. PASS=147 ERROR=0 SKIP=0` | l'objectif |
 
+> **`--select <dossier>` ne construit QUE ce dossier.** `dbt run --select marts` sur une base où
+> `staging` n'existe pas encore échoue sur `Invalid object name 'staging.stg_geolocation'` :
+> une vue manquante n'empêche pas de créer une table, mais `stg_geolocation` est le seul modèle
+> `staging` en **table**, et 3 dimensions le lisent. Trois façons de faire dans le bon ordre :
+> `staging` → `intermediate` → `marts`, ou `--select marts+`, ou simplement `dbt build`.
+
 `dbt docs generate` produit la documentation et le **graphe de lignage** (`dbt docs serve`
 pour l'ouvrir) : `raw` → `stg_*` → `int_*` → `dim_*` → `fact_*`.
 

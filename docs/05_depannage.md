@@ -1259,6 +1259,58 @@ terminal.
 
 ---
 
+### 3.1 bis `Invalid object name 'staging.stg_geolocation'` après un `--select marts`
+
+Symptôme, juste après avoir réglé l'erreur 229 :
+
+```
+4 marts OK   (dim_date, dim_order_status, dim_payment_type, dim_products)
+3 marts ERROR « Invalid object name 'OlistDW.staging.stg_geolocation'. (208) »
+4 marts SKIP (fact_* et dim_customer, qui dépendent des 3 précédents)
+```
+
+Ce n'est **pas** un nouveau bug : `--select marts` ne construit **que** les 11 modèles de
+`marts`. Si un modèle amont n'existe pas, il reste absent — dbt ne le devine pas.
+
+#### Pourquoi `stg_geolocation` précisément
+
+C'est le **seul** modèle de `staging` matérialisé en **table** (exception documentée dans
+`stg_geolocation.sql` : réduire 1 000 163 lignes à 19 015 est un `GROUP BY` coûteux, on le
+calcule une fois par run au lieu de le refaire à chaque jointure). Les 8 autres vues ont été
+créées **avant** que le droit manque ; `stg_geolocation` est la seule qui a échoué, et elle est
+la seule que 3 dimensions lisent :
+
+| Dimension | Lit |
+|---|---|
+| `dim_customers` | `stg_geolocation` |
+| `dim_geography` | `stg_geolocation` |
+| `dim_sellers` | `stg_geolocation` |
+
+#### Correction : construire l'amont, puis les marts
+
+```bash
+cd /tmp/dbtsnap
+# les 3 dependances manquantes d'abord (stg_geolocation est la seule en table : ~5-15 s)
+/usr/local/airflow/dbt_venv/bin/dbt run --profiles-dir . --target docker --select staging
+# puis la suite
+/usr/local/airflow/dbt_venv/bin/dbt run --profiles-dir . --target docker --select intermediate
+/usr/local/airflow/dbt_venv/bin/dbt run --profiles-dir . --target docker --select marts
+```
+
+Attendu : `PASS=9`, `PASS=4`, `PASS=11`.
+
+#### La règle à retenir
+
+`--select <dossier>` ne construit **que** ce dossier. Pour construire un modèle **et tout ce dont
+il dépend** :
+
+```bash
+/usr/local/airflow/dbt_venv/bin/dbt run --profiles-dir . --target docker --select marts+ --indirect-selection=cautious
+```
+
+Plus simple encore, et c'est ce que fait Airflow : `dbt build`, qui respecte l'ordre des
+dépendances et n'oublie rien.
+
 ### 3.2 Tous les modèles **table** échouent, les vues passent (erreur 229)
 
 C'est le cas le plus déroutant : `dbt run --select staging` construit **8 vues sur 9**,
