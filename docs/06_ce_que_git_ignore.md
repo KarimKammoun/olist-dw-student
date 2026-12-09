@@ -74,6 +74,11 @@ Dans **ce** projet, `.env` ne contient d'ailleurs aucun mot de passe : uniquemen
 réglages Airflow. Les mots de passe SQL vivent dans les **connexions Airflow** (interface
 web), pas dans un fichier du dépôt.
 
+> **« Mon `.env` ne contient pas le mot de passe » : c'est normal.** Vérifiable en une
+> commande : `astro dev bash` puis `airflow connections list --output table | grep -i mssql`
+> montre le login et le mot de passe de chaque connexion. Le détail :
+> `docs/05_depannage.md` §1.3.
+
 ### Ce que tu perds sans `.env`
 
 | Sans `.env` | Conséquence |

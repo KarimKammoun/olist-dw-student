@@ -29,7 +29,7 @@ Coche au fur et à mesure. Chaque ligne a sa section plus bas.
 | 8 | `git --version` répond | passer à 8 (clone) |
 | 9 | Le dossier `C:\dev\olist-dw-student\Dockerfile` existe | passer à 11 |
 | 10 | `.env` existe à côté du `Dockerfile` | passer à 11 |
-| 11 | `Test-NetConnection localhost -Port 1433` → `True` | passer à 13 |
+| 11 | `Test-NetConnection <adresse LAN> -Port 1433` → `True` (et pas seulement `localhost`) | passer à 13 |
 | 12 | La règle de pare-feu existe | passer à 13 |
 | 13 | `http://localhost:8080` s'ouvre | passer à 14 |
 | 14 | Les connexions `mssql_raw` et `mssql_dbt` existent | passer à 15 |
@@ -419,6 +419,18 @@ Test-NetConnection localhost -Port 1433
 ```
 
 Attendu : la dernière ligne est `TcpTestSucceeded : True`.
+
+**Puis le test qui compte vraiment** (celui que Docker utilise) :
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4 |
+  Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+  Select-Object InterfaceAlias, IPAddress
+Test-NetConnection 192.168.1.20 -Port 1433      # remplace par TON adresse
+```
+
+`False` sur cette deuxième commande alors que `localhost` est `True` = SQL Server n'écoute
+qu'en local, et le conteneur ne pourra jamais le joindre (`docs/05_depannage.md` §1.0).
 
 Si c'est `False` : le service n'est pas redémarré, ou le port n'est pas fixé, ou le pare-feu
 bloque. Reprends 7.1 dans l'ordre.
