@@ -230,6 +230,7 @@ astro dev logs --scheduler
 | `20002 ... TDS server connection failed (host.docker.internal)` | FreeTDS ne joint pas SQL Server (le `18456` joint est un leurre, ce n'est pas le mot de passe) | `docs/05_depannage.md` §1.0 |
 | `mkdir ...\tests: Access is denied` (les fichiers s'écrivent, `IsReadOnly` = `False`) | le partage de dossiers de Docker Desktop refuse la création du dossier | `docs/05_depannage.md` §0.5 : Docker Settings → Resources → File sharing, ajouter `C:\dev` |
 | `Access is denied` sur `requirements.txt` | attribut lecture seule hérité d'un ZIP | `scripts\fix_windows_permissions.ps1`, puis `docs/05_depannage.md` §0.4 |
+| Un chargement « prend beaucoup de temps » | **normal** : 1 550 922 lignes au total, dont 1 000 163 pour `geolocation` ; 5 à 20 min | lire les logs de `load_to_raw` (`docs/02_airflow.md` §1 bis) |
 | `DagBag import timeout` | `target/` ou `dbt_packages/` dans `dags/` | travailler dans `/tmp/dbtsnap` |
 | La connexion a disparu de l'UI | `astro dev kill`, un déplacement du dossier, ou `docker volume prune` supprime la base Airflow | `docs/07_connexions_airflow.md` (recréation + les rendre permanentes) |
 

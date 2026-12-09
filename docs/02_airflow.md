@@ -23,6 +23,110 @@ démarrent sur *Trigger* dans l'UI (ou, pour `dbt_olist`, quand les données arr
 
 ---
 
+## 1 bis. Combien de temps prend un chargement complet ? (et pourquoi)
+
+Question fréquente : « c'est bloqué, ça prend beaucoup de temps ». **Ce n'est pas bloqué :
+c'est lent par construction**, et le temps est prévisible.
+
+### Le volume, sans surprise
+
+| Table | Lignes | Temps indicatif (à ~3 000 lignes/s) |
+|---|---|---|
+| `geolocation` | 1 000 163 | **~5 min 30** |
+| `order_items` | 112 650 | ~40 s |
+| `payments` | 103 886 | ~35 s |
+| `orders` | 99 441 | ~33 s |
+| `customers` | 99 441 | ~33 s |
+| `reviews` | 99 224 | ~33 s |
+| `products` | 32 951 | ~11 s |
+| `sellers` | 3 095 | ~1 s |
+| `category_translation` | 71 | instantané |
+| **Total** | **1 550 922** | **6 à 18 minutes** selon la machine |
+
+Les neuf chargements tournent **en parallèle** (`run_all_raw_loads` n'a aucune dépendance
+entre ses branches), donc la durée totale est celle de `geolocation`, la plus grosse table —
+pas la somme. Résultat attendu : **5 à 20 minutes** au total, jamais quelques secondes.
+
+### Pourquoi c'est lent : 1 000 lignes par requête
+
+`include/olist_raw/loader.py` insère par lots de 1 000 lignes, et **1 000 est la limite dure
+de SQL Server** pour une seule liste `VALUES` :
+
+```python
+for start in range(0, len(rows), 1000):
+    cursor.execute("INSERT INTO raw.[geolocation] (...) VALUES (..),(..),...  1000 fois")
+```
+
+Pour `geolocation`, cela fait **1 000 allers-retours** entre le conteneur et SQL Server,
+chacun transportant 1 000 lignes de texte. C'est le prix d'un chargement en Python pur, sans
+`BULK INSERT` ni table de staging. Le projet l'assume : l'objectif est de **voir** chaque ligne
+arriver, pas de battre un record.
+
+> **Tout est validé (`commit`) à la fin** : si le chargement échoue, rien n'est gardé, et la
+> tâche peut être relancée sans risque de doublons (`TRUNCATE` passe avant chaque chargement).
+
+### Comment savoir où en est le chargement
+
+Le chargement écrit sa progression dans le log. Dans l'UI : clic sur `load_raw_geolocation` →
+tâche `load_to_raw` → onglet **Logs** :
+
+```
+Found olist_geolocation_dataset.parquet (17.4 MB)
+raw.geolocation: 1,000 / 1,000,163 rows sent
+raw.geolocation: 101,000 / 1,000,163 rows sent
+...
+```
+
+Une ligne toutes les **100 000** lignes. Trois situations à distinguer :
+
+| Ce que tu vois | Signification | Action |
+|---|---|---|
+| les compteurs **augmentent** | ça travaille, c'est normal | attendre |
+| un compteur **figé pendant 10+ minutes** | chargement réellement bloqué | `docs/05_depannage.md` §2.0 puis §1.0 |
+| aucune ligne `rows sent`, log arrêté après `Found ...` | la lecture du fichier ou l'ouverture de la connexion bloque | compter dans SSMS : `SELECT COUNT(*) FROM raw.geolocation` |
+
+### Les trois causes de lenteur, dans l'ordre
+
+1. **`geolocation`** : 1 000 163 lignes à elle seule, soit les deux tiers du volume total.
+   Il est normal qu'elle finisse bien après les autres.
+2. **`reviews`, `payments`, `orders`** : fichiers JSON de 15 à 37 Mo. La lecture prend
+   plusieurs secondes **avant** la première insertion : pendant ce temps, aucun compteur
+   n'avance.
+3. **Le disque du projet** : sur un disque dur, dans un dossier synchronisé (OneDrive) ou lu
+   par un antivirus, chaque accès aux 110 Mo de fichiers est ralenti. Un SSD et un dossier
+   hors OneDrive changent la donne (`docs/00_nouveau_PC.md` §5).
+
+### Ce qu'il ne faut PAS faire
+
+| Tentation | Pourquoi c'est faux |
+|---|---|
+| lancer les 9 DAGs **et** `run_all_raw_loads` | chaque table serait chargée deux fois en concurrence, et `check_rows` échouerait |
+| augmenter `batch_size` à 5 000 | SQL Server refuse : **1 000 lignes maximum** par `VALUES` |
+| cliquer plusieurs fois sur *Trigger* | deux exécutions simultanées se disputent `TRUNCATE` |
+| relancer après 5 minutes « parce que c'est long » | on perd le travail en cours (le `commit` est à la fin) |
+
+### Vérifier que ça avance, sans l'interface
+
+```sql
+-- dans SSMS, pendant le chargement
+SELECT t.name, SUM(p.rows) AS lignes
+FROM sys.tables t
+JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0,1)
+WHERE SCHEMA_NAME(t.schema_id) = 'raw'
+GROUP BY t.name ORDER BY lignes DESC;
+```
+
+Les nombres montent pendant le chargement. À la fin, ils doivent correspondre exactement au
+tableau ci-dessus.
+
+### Après les 9 chargements
+
+`dbt_olist` démarre **tout seul** (les 9 tables `raw` sont ses *Assets*). Le premier
+`dbt build` construit 24 modèles et exécute 123 tests : comptez **2 à 5 minutes** de plus,
+avec `PASS=147` à la fin.
+
+---
+
 ## 2. Les 5 tâches de chaque `load_raw_<table>`
 
 ```python
