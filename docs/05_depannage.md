@@ -161,6 +161,24 @@ puis la construction de l'image.
 
 ---
 
+### 0.5 Un fichier semble manquer après un `git clone`
+
+`.env` n'est **pas** dans le dépôt : c'est volontaire (fichier d'environnement, donc de
+secrets). Le créer :
+
+```powershell
+cd C:\dev\olist-dw-student
+Copy-Item .env.example .env
+Get-Content .env | Select-String "TEST_CONNECTION"     # ...=Enabled
+astro dev restart                                      # .env n'est lu qu'au demarrage
+```
+
+Les autres absences (`target/`, `dbt_packages/`, `logs/`, `tests/`) sont normales : ils sont
+recréés automatiquement. La liste complète, avec ce que chaque fichier fait et ce que tu dois
+faire : `docs/06_ce_que_git_ignore.md`.
+
+---
+
 ## 1. Connexion à SQL Server
 
 | Symptôme | Cause | Correction |

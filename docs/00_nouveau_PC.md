@@ -283,25 +283,58 @@ Les cinq doivent s'afficher. Si `Dockerfile` est introuvable, tu n'es pas au bon
 ### Vérifier
 
 ```powershell
-Test-Path C:\dev\olist-dw-student\.env
+cd C:\dev\olist-dw-student
+Get-ChildItem -Force .env.example, .env -ErrorAction SilentlyContinue
 ```
 
-`True` → cette étape est déjà faite. `False` → crée-le :
+- **Seul `.env.example` apparaît** → normal, c'est le modèle. `.env` n'existe pas encore : crée-le.
+- **Les deux apparaissent** → cette étape est déjà faite.
+
+### Créer (une seule commande)
 
 ```powershell
 cd C:\dev\olist-dw-student
 Copy-Item .env.example .env
 ```
 
-> **Pourquoi ?** `.env` contient des réglages lus par Airflow au démarrage, dont celui qui
-> **active le bouton *Test*** de la page des connexions. Il n'est pas dans le dépôt parce
-> qu'il peut contenir des secrets : chaque machine a le sien.
-
-Vérifie qu'il contient bien la ligne :
+### Vérifier que la copie est bonne
 
 ```powershell
-Select-String -Path .env -Pattern "TEST_CONNECTION"
+Get-Content .env | Select-String "TEST_CONNECTION"
 ```
+
+Attendu : `AIRFLOW__CORE__TEST_CONNECTION=Enabled`.
+
+### Pourquoi `.env` n'est pas sur GitHub
+
+Ce n'est pas un oubli : **`.env` est volontairement exclu du dépôt**, par la ligne 2 de
+`.gitignore`. Il est fait pour contenir des **secrets** (mots de passe, clés), et un secret
+poussé sur GitHub l'est pour toujours : il reste dans l'historique même après suppression.
+La règle est donc universelle : on versionne le **modèle** (`.env.example`, sans aucun
+secret), jamais le fichier réel.
+
+> **Aucun lien entre `.env` et tes mots de passe SQL.** `.env` ne contient **aucun** mot de
+> passe dans ce projet : uniquement des réglages Airflow (le bouton *Test*, les délais
+> d'import des DAGs) et, en commentaire, la façon de définir les variables dbt. Si tu oublies
+> `.env`, rien ne casse côté base — tu perds seulement le bouton **Test** dans l'interface et
+> les délais augmentés.
+
+> **Ne renomme pas `.env.example`.** `Copy-Item` (copier) garde le modèle en place pour la
+> prochaine machine ; un renommage le détruit. Et si Explorer cache les extensions, prends
+> `.env.example` et **pas** `.env.txt` ou `.env.example.txt`.
+
+### Ce que `.env` change concrètement
+
+| Variable | Sans `.env` |
+|---|---|
+| `AIRFLOW__CORE__TEST_CONNECTION=Enabled` | le bouton **Test** de *Admin → Connections* est **grisé** |
+| `AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT=180` | `dbt_olist` peut disparaître de l'interface avec `DagBag import timeout` |
+
+Et ce qu'il **ne** change pas : les connexions `mssql_raw` / `mssql_dbt` (elles vivent dans
+la base Airflow, pas dans `.env`), ni les chargements, ni dbt.
+
+> `.env` n'est lu **qu'au démarrage des conteneurs**. Créé après le premier
+> `astro dev start` → `astro dev restart` une fois, sinon il est ignoré.
 
 ---
 
