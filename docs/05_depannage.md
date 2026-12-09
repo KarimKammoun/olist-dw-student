@@ -12,7 +12,8 @@ Chaque ligne suit le même schéma : **symptôme exact → cause → correction*
 | `failed to solve: … i/o timeout` ou `connection reset` sur un `apt-get` ou un `pip install` | même cause, sur un autre serveur (Debian, PyPI, Microsoft) | relancer ; au 3ᵉ échec, changer de réseau (partage de connexion) |
 | `port is already allocated` | un conteneur tourne déjà sur 8080 | `astro dev stop`, ou fermer ce qui occupe le port |
 | Le build repart de zéro à chaque `restart` | `--no-cache`, ou fichier modifié tôt dans le `Dockerfile` | ne pas mettre `--no-cache` ; l'ordre des couches est déjà optimisé |
-| `Access is denied` sur `requirements.txt` ou `tests` | le dossier du projet (ou le fichier) est en lecture seule : OneDrive, ZIP extrait, antivirus | §0.4 |
+| `Access is denied` sur `requirements.txt` (attribut lecture seule) | attribut hérité d'un ZIP ou d'une copie depuis une clé USB | §0.4 |
+| `mkdir ...\tests: Access is denied` **alors que les fichiers s'écrivent** | `attrib` inutile : c'est le **partage de dossiers Docker Desktop** qui refuse la création du dossier | §0.5 |
 
 ### 0.1 Le premier réflexe (suffit dans la majorité des cas)
 
@@ -83,14 +84,17 @@ Il ne modifie aucun fichier du projet :
 
 ```powershell
 cd C:\dev\olist-dw-student-main
+Get-ChildItem .\scripts
 .\scripts\fix_windows_permissions.ps1
 ```
 
-Sortie possible : `TOUT EST BON : le dossier accepte les ecritures.` → relance
-`astro dev start`. Sinon, il indique la cause (dossier synchronisé, attributs, accès contrôlé
-aux dossiers) et la commande suivante.
+> **Vérifie d'abord que le script est là.** Si `Get-ChildItem .\scripts` n'affiche que
+> `export_code.py`, ton dossier vient d'une **archive ZIP antérieure** au script
+> (`The term ... is not recognized`). Deux solutions : re-télécharger l'archive, ou faire la
+> correction du §0.5 qui ne demande aucun fichier. **La correction la plus simple est le
+> §0.5, plus bas** : elle règle le problème sans script.
 
-Si l'accès est refusé par la stratégie d'exécution de PowerShell (`... n'est pas signé`) :
+Si PowerShell refuse le script (`... n'est pas signé numériquement`) :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\fix_windows_permissions.ps1
@@ -110,9 +114,109 @@ Set-Content .\__test.txt "ok"
 Remove-Item .\__test.txt
 ```
 
-- **Ça passe** → le dossier accepte l'écriture : le problème est le **fichier**
-  `requirements.txt` lui-même (attribut lecture seule). Va au test 3.
+- **Ça passe** → le dossier accepte l'écriture des **fichiers** : le problème n'est donc ni
+  l'attribut lecture seule, ni l'antivirus. C'est un autre cas, traité au **§0.5** (le plus
+  fréquent en pratique : `mkdir tests` refusé alors que les fichiers s'écrivent).
 - **`Access to the path ... is denied`** → le **dossier** est protégé. Continue au test 2.
+
+### 0.5 `mkdir ...\tests: Access is denied` alors que les fichiers s'écrivent bien
+
+Symptôme exact :
+
+```
+PS C:\dev\olist-dw-student-main> Set-Content .\__test.txt "ok"      -> OK
+PS C:\dev\olist-dw-student-main> (Get-Item .\requirements.txt).IsReadOnly
+False
+PS C:\dev\olist-dw-student-main> astro dev start
+Error response from daemon: mkdir C:\dev\olist-dw-student-main\tests: Access is denied.
+```
+
+Ici `attrib -r -s` ne change rien, et `__test.txt` se crée sans problème : **ce n'est pas un
+attribut**. Analyse exacte du message :
+
+- `Error response from daemon` = le message vient du **moteur Docker**, pas d'Astro ;
+- `mkdir <dossier du projet>\tests` = Docker Desktop reçoit du moteur Linux l'ordre de créer
+  le dossier `tests` **sur Windows**, dans le projet.
+
+Docker Desktop rend les dossiers du PC visibles dans ses conteneurs par un partage de
+dossiers. Si l'ordre de création d'un dossier est refusé alors que la création d'un fichier
+passe, c'est **ce partage** qui est en cause, pas les permissions NTFS.
+
+#### Correction 1 — accorder l'accès au partage (le plus probable)
+
+1. Docker Desktop → icône **⚙ Settings** → **Resources** → **File sharing**.
+2. La liste doit contenir **`C:\dev`** (ou `C:\`). S'il n'y est pas : **+** → ajoute `C:\dev`
+   → **Apply & restart**.
+3. Paramètres Windows → **Réseau et Internet** → *Paramètres de partage avancés* →
+   **Partage de fichiers et d'imprimantes** : **activé** pour le réseau *Privé*
+   (Docker en a besoin pour exposer `C:\dev` au moteur Linux).
+4. Dans Docker Desktop → **Settings → General** → *Use the WSL 2 based engine* doit rester
+   **coché** (c'est le mode normal ; ne pas le décocher pour « réparer »).
+
+Puis :
+
+```powershell
+cd C:\dev\olist-dw-student-main
+astro dev start
+```
+
+#### Correction 2 — tester directement si Docker peut créer ce dossier
+
+Avant de relancer Astro (qui prend des minutes), ce test répond en 5 secondes :
+
+```powershell
+docker run --rm -v "C:\dev\olist-dw-student-main:/projet" alpine mkdir /projet/tests
+```
+
+- **Aucun message** → Docker peut créer le dossier, `astro dev start` va passer.
+- **`permission denied`** ou **`Access is denied`** → le problème est bien le partage :
+  reprends la correction 1, ou déplace le projet sur un disque **local** (`C:`, pas `D:`
+  amovible, pas un dossier synchronisé).
+
+```powershell
+# nettoyage du dossier de test s'il a été créé
+Remove-Item .\tests -Force -Recurse -ErrorAction SilentlyContinue
+```
+
+#### Correction 3 — vérifier que le dossier `tests` n'existe pas en double
+
+```powershell
+Test-Path .\tests
+Get-ChildItem -Force -Directory | Select-Object Name, Attributes
+```
+
+- `Test-Path` → `True` et `astro dev start` échoue quand même : un fichier (pas un dossier)
+  porte le nom `tests`, ou le dossier appartient à un autre compte Windows. Supprime-le :
+  `Remove-Item .\tests -Force -Recurse`.
+
+#### Correction 4 — repartir d'un dossier vraiment neuf
+
+Si les trois corrections échouent, c'est que ce dossier `C:\dev\olist-dw-student-main` est
+dans un état que Windows ne veut plus modifier (extraction interrompue, ACL héritées,
+dossier verrouillé par un antivirus). Un dossier neuf, créé par Windows lui-même, règle
+alors définitivement le cas :
+
+```powershell
+# 1. garder .env (il n'est pas dans l'archive) et les donnees deja chargees si besoin
+Copy-Item C:\dev\olist-dw-student-main\.env C:\dev\.env.sauvegarde
+
+# 2. recreer un dossier neuf a partir du dernier ZIP
+Remove-Item C:\dev\olist-dw-student-main -Recurse -Force
+Expand-Archive -Path "$env:USERPROFILE\Downloads\olist-dw-student-main.zip" -DestinationPath C:\dev -Force
+
+# 3. remettre .env et demarrer
+cd C:\dev\olist-dw-student-main
+Copy-Item C:\dev\.env.sauvegarde .env
+docker run --rm -v "C:\dev\olist-dw-student-main:/projet" alpine mkdir /projet/tests
+Remove-Item .\tests -Recurse -Force
+astro dev start
+```
+
+> **Si `Remove-Item -Recurse` échoue** (« accès refusé » sur un fichier), c'est le signe que
+> quelque chose tient le dossier : ferme Docker Desktop, SSMS et l'Explorateur, puis
+> réessaie. **Ne supprime jamais `C:\dev` en entier** sans avoir copié `.env` ailleurs.
+
+---
 
 #### Test 2 — où est le dossier ?
 
@@ -251,7 +355,7 @@ Le code, les données et les scripts SQL, eux, sont **identiques** : les compteu
 
 ---
 
-### 0.5 Un fichier semble manquer après un `git clone`
+### 0.7 Un fichier semble manquer après un `git clone`
 
 `.env` n'est **pas** dans le dépôt : c'est volontaire (fichier d'environnement, donc de
 secrets). Le créer :
