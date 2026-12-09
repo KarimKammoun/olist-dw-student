@@ -150,6 +150,71 @@ alors un problème de droits sur le dossier, voir `docs/05_depannage.md` §0.4.
 
 ---
 
+## 4 bis. Mettre à jour une copie extraite d'un ZIP
+
+Sans `git`, on ne peut pas faire `git pull` : une copie extraite d'un ZIP **vieillit** sans
+prévenir. C'est la cause n°1 des messages du type « je ne trouve pas `include/sql/08_...` » ou
+« le correctif annoncé n'est pas dans mon fichier ».
+
+### Comment savoir que ta copie est ancienne
+
+| Indice | Signification |
+|---|---|
+| un fichier annoncé dans un guide **n'existe pas** dans ton dossier | ta copie est antérieure à ce fichier |
+| un réglage annoncé n'apparaît pas : `Select-String -Path .\dags\load_raw_orders.py -Pattern max_active_runs` ne renvoie rien | ta copie est antérieure à ce réglage |
+| la date du dossier extrait | voir `Get-Item . | Select-Object LastWriteTime` |
+
+### La mise à jour, en 6 commandes (garde `.env` et les 110 Mo de données)
+
+```powershell
+$zip = "$env:TEMP\olist-new.zip"
+$tmp = "$env:TEMP\olist-new"
+$new = "$tmp\olist-dw-student-main"
+$old = "C:\Users\khale\dev\olist-dw-student-main"      # adapte
+
+Invoke-WebRequest -Uri "https://codeload.github.com/KarimKammoun/olist-dw-student/zip/refs/heads/main" -OutFile $zip
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+Expand-Archive -Path $zip -DestinationPath $tmp -Force
+```
+
+Puis on copie **le code et les docs**, sans toucher à `.env` ni aux données :
+
+```powershell
+Copy-Item "$new\dags\*"           "$old\dags"     -Recurse -Force
+Copy-Item "$new\include\olist_raw" "$old\include"  -Recurse -Force
+Copy-Item "$new\include\sql\*"    "$old\include\sql" -Recurse -Force
+Copy-Item "$new\include\__init__.py" "$old\include" -Force
+Copy-Item "$new\scripts\*"        "$old\scripts"  -Recurse -Force
+Copy-Item "$new\docs\*"           "$old\docs"     -Recurse -Force
+Copy-Item "$new\README.md"         $old            -Force
+Copy-Item "$new\.env.example"      $old            -Force
+```
+
+### Vérifier que la mise à jour a pris
+
+```powershell
+Test-Path "$old\include\sql\08_dbt_triage.sql"                      # True attendu
+Select-String -Path "$old\dags\load_raw_orders.py" -Pattern "max_active_runs"
+```
+
+La première commande doit afficher `True`, la seconde doit trouver la ligne
+`max_active_runs=1`. Les fichiers de `dags/` sont montés dans le conteneur : Airflow les
+recharge **en une trentaine de secondes**, sans redémarrage.
+
+### Ce qui n'est jamais écrasé
+
+`.env` (absent du ZIP), `include/data/olist/` (non copié ici, donc conservé), et tes éventuelles
+modifications personnelles — **sauf** dans les fichiers que tu as édités toi-même : sauvegarde-
+les avant si tu as changé un DAG ou un modèle dbt.
+
+### Récupérer un seul fichier
+
+```powershell
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/KarimKammoun/olist-dw-student/main/include/sql/08_dbt_triage.sql" -OutFile "C:\Users\khale\dev\olist-dw-student-main\include\sql\08_dbt_triage.sql"
+```
+
+Remplace le chemin par celui du fichier voulu, **des deux côtés** de la commande.
+
 ## 5. Ce qui est propre à chaque PC et ne viendra jamais de Git
 
 | Élément | Où il vit | Comment le recréer |
