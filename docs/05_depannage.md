@@ -1125,6 +1125,77 @@ amélioré : il nomme la table, les deux nombres, et les deux causes possibles.
 
 ## 3. dbt
 
+### 3.0 Beaucoup de modèles rouges : par où commencer ?
+
+Dans la grille du DAG `dbt_olist`, une colonne = un **modèle** (une vue ou une table), les
+lignes = les exécutions dans le temps. Un modèle rouge **rend rouges tous ceux qui en
+dépendent** : ils ne peuvent pas être construits sans lui. L'ordre d'apparition dans la grille
+est l'ordre des dépendances, **pas** l'ordre des causes.
+
+**Règle unique : corrige le PREMIER modèle rouge en partant du haut.** Les suivants
+reprennent souvent tout seuls.
+
+#### Le script de triage
+
+`include/sql/08_dbt_triage.sql` répond en une exécution aux trois questions qui comptent :
+
+| Question | Ce que le script affiche |
+|---|---|
+| les objets existent-ils ? | liste des vues `staging.*` et des tables `marts.*` réellement présentes |
+| les tables `raw` sont-elles remplies ? | le nombre de lignes de chaque table `raw` |
+| la cause est-elle la **donnée** ou le **code** ? | il exécute le même `OPENJSON` que `stg_orders` : s'il échoue, la donnée est en cause ; s'il réussit, c'est le modèle |
+
+#### Comment lire le résultat
+
+| Constat | Cause | Correction |
+|---|---|---|
+| une table `raw` est à **0 ligne** | le DAG de chargement de cette table a échoué | relancer ce DAG (§2.1), puis `dbt_olist` |
+| `raw` est remplie, mais l'objet `staging.stg_x` **n'existe pas** | le modèle n'a jamais été construit : il a échoué au `CREATE` | lire l'erreur du modèle dans Airflow (voir plus bas) |
+| le test du §3 ter du script **échoue** | la donnée de `raw.orders` est illisible | recharger `raw.orders` |
+| le test du §3 ter **réussit** | la donnée est bonne → c'est le **SQL du modèle** | lire le message d'erreur exact |
+| un modèle est **`SKIPPED`** | un test en amont a échoué | ce n'est pas un succès : corriger le premier `ERROR` |
+
+#### Où lire le message d'erreur exact
+
+Dans Airflow : clic sur le DAG `dbt_olist` → clic sur le modèle rouge dans la grille → onglet
+**Logs**. La ligne utile commence par `Database Error` ou `Compilation Error` :
+
+| Message | Cause | Correction |
+|---|---|---|
+| `Invalid object name 'OlistDW.staging.stg_orders'` | un modèle amont n'a pas été construit | construire d'abord l'amont (§3.1) |
+| `Invalid column name 'x'` | le modèle lit une colonne qui n'existe pas | vérifier la colonne dans `raw` (script §4) |
+| `Divide by zero` | un `NULLIF` manque dans un calcul | corriger le modèle |
+| `String or binary data would be truncated` | une colonne `raw` est trop étroite | élargir dans `include/sql/raw/<table>.sql`, `DROP TABLE`, recharger |
+
+#### Le diagnostic dbt le plus rapide
+
+```powershell
+cd C:\Users\khale\dev\olist-dw-student-main
+astro dev bash
+rm -rf /tmp/dbtsnap && cp -r /usr/local/airflow/dags/dbt/olist /tmp/dbtsnap && cd /tmp/dbtsnap
+/usr/local/airflow/dbt_venv/bin/dbt deps --profiles-dir . >/dev/null
+/usr/local/airflow/dbt_venv/bin/dbt build --profiles-dir . --target docker --select stg_orders
+exit
+```
+
+`--select stg_orders` construit **un seul** modèle, avec le message d'erreur complet dans le
+terminal. On répète pour les modèles rouges un par un, du haut vers le bas.
+
+> **Pourquoi copier dans `/tmp` ?** dbt écrit `target/` et `dbt_packages/` à côté du projet.
+> Laissés dans `dags/`, Airflow les lit à chaque parsing et finit par expirer
+> (`DagBag import timeout`).
+
+### 3.1 Le premier modèle rouge, pas à pas
+
+1. **Identifier le premier rouge** dans la grille (le plus haut).
+2. **Lancer `08_dbt_triage.sql`** pour savoir si sa donnée est là.
+3. **Construire ce seul modèle** avec `--select <modele>` (voir ci-dessus).
+4. Lire le message, corriger **une** chose, reconstruire ce seul modèle.
+5. Quand il passe, relancer `dbt_olist` en entier.
+
+> **Ne corrige jamais plusieurs modèles à la fois.** On ne sait plus lequel a débloqué quoi.
+
+
 | Symptôme | Cause | Correction |
 |---|---|---|
 | `Invalid column name 'x'` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` puis `git checkout origin/main -- …` |
