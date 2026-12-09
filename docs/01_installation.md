@@ -11,7 +11,7 @@ Objectif : à la fin, **Airflow tourne**, **SQL Server écoute sur le port 1433*
 |---|---|---|
 | Docker Desktop | 4.x + WSL 2 | fait tourner Airflow dans des conteneurs |
 | Astro CLI | 1.x | `astro dev start` construit et lance le projet |
-| SQL Server Express | 17.0.1000 (`SQLEXPRESS01`) | la base de données, **hors Docker** |
+| SQL Server Express | 17.0.1000 (exemple d'instance : `SQLEXPRESS01`) | la base de données, **hors Docker** |
 | SSMS | 20.x | écrire et exécuter le SQL |
 | Python 3.10+ | — | uniquement si on lance dbt hors conteneur |
 
@@ -61,8 +61,8 @@ New-NetFirewallRule -DisplayName "SQL Server 1433 (local + Docker)" `
 
 Ne jamais utiliser `-RemoteAddress Any` : SQL Server resterait exposé au réseau public.
 
-> **Tout ceci est automatisé** par un script PowerShell (à lancer en administrateur) :
-> port statique, redémarrage du service, règle de pare-feu, puis `Test-NetConnection`.
+> **Sur une machine neuve**, la procédure complète et vérifiable étape par étape est dans
+> `docs/00_nouveau_PC.md` (§7) : un test dit à chaque fois si le réglage est déjà fait.
 
 ### 2.4 Vérifier
 
