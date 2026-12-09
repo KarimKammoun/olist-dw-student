@@ -178,10 +178,13 @@ Déclencher le DAG. Ses 7 tâches testent, dans l'ordre :
 
 Les 7 doivent être vertes. Sinon, ouvrir le log de la tâche rouge : il nomme le problème.
 
-Le même diagnostic en ligne de commande :
+Le même diagnostic en ligne de commande. **Il doit être lancé dans le conteneur**, jamais
+directement dans PowerShell (Airflow n'y est pas installé, et le script s'arrête alors sur
+`Airflow is not installed here`) :
 
 ```powershell
-astro dev bash
+cd C:\dev\olist-dw-student          # la RACINE du projet
+astro dev bash                       # le prompt devient astro@...:/usr/local/airflow$
 python include/olist_raw/diagnose.py
 sqlcmd -S host.docker.internal,1433 -U olist_ingest_login -P '<motdepasse>' -d OlistDW -C -Q "SELECT SUSER_NAME(), DB_NAME()"
 exit

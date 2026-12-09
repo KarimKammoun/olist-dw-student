@@ -13,6 +13,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))   # project root, for CLI use
 
+# Running this from Windows PowerShell instead of inside the container is the most
+# common mistake: Airflow is not installed there, so the connection cannot be read
+# and the error would misleadingly say "connection not found".
+try:
+    import airflow  # noqa: F401
+except ImportError:
+    print("FAILED: Airflow is not installed here, so this script is running OUTSIDE the container.")
+    print("How to fix:")
+    print("  - astro dev bash                       (enter the container: the prompt becomes astro@...:/usr/local/airflow$)")
+    print("  - python include/olist_raw/diagnose.py (run it from there)")
+    print("  - exit")
+    sys.exit(2)
+
 from include.olist_raw.loader import CONN_ID, DRIVER, get_connection, odbc_string  # noqa: E402
 
 
@@ -34,6 +47,8 @@ def check_airflow_connection():
             "Create it in the Airflow UI: Admin > Connections > Add Connection (TP2, Step 7).",
             "Connection Id must be exactly mssql_raw, Connection Type: Microsoft SQL Server.",
             "After astro dev kill the connection is deleted: create it again.",
+            "Airflow 3: a plain script reads UI connections through the metadata DB; if the error is an",
+            "authentication/permission one, run the DAG test_sql_connection instead of this script.",
         ])
     print(f"OK  connection {CONN_ID}: host={c.host} port={c.port} database={c.schema} login={c.login}")
     if not c.password:
