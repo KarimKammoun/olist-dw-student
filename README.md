@@ -59,7 +59,8 @@ identiques sauf le login (détail : `docs/02_airflow.md`) :
 | `include/olist_raw/loader.py` | helpers fournis par le cours — **ne pas modifier** | `docs/02_airflow.md` |
 | `include/data/olist/` | les **9 fichiers sources** du TP2 (versionnés : rien à télécharger) | `docs/02_airflow.md` |
 | `include/sql/` (numéroté) | les scripts SSMS : vérifier, contrôler, diagnostiquer | `docs/04_sql.md` |
-| `docs/` | les 5 guides, dans l'ordre où on en a besoin | `docs/01_installation.md` → `05_depannage.md` |
+| `docs/` | les 6 guides, dans l'ordre où on en a besoin | `docs/00_nouveau_PC.md` → `05_depannage.md` |
+| `docs/00_nouveau_PC.md` | **ouvrir le projet sur un autre PC** : une étape = un test qui dit si c'est déjà fait, puis l'installation seulement si besoin | à suivre dans l'ordre sur une machine neuve |
 | `docs/GUIDE_COMPLET.md` | **tout le projet expliqué depuis zéro** : vocabulaire, parcours d'une donnée, chaque fichier et son code, et les réponses aux 20 questions du TP3 | à lire en premier si tu veux comprendre, pas seulement exécuter |
 | `scripts/export_code.py` | génère `PROJECT_CODE.txt` : **tout le code dans un seul fichier texte**, avec l'arborescence puis le chemin exact avant chaque fichier | `python scripts/export_code.py` |
 

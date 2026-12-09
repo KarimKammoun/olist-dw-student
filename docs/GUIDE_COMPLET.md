@@ -508,6 +508,7 @@ fin sont vertes.
 
 1. **Installer** SQL Server Express, SSMS, Docker, Astro CLI, Python, le pilote ODBC 18.
 2. **Activer TCP/IP et fixer le port 1433.** Une instance nommée comme `SQLEXPRESS01`
+   (le nom dépend de chaque installation : `SQLEXPRESS` si tu as utilisé `winget`)
    utilise par défaut un **port dynamique** : il change à chaque redémarrage du service. Or
    la connexion Airflow dit « port 1433 ». On fixe donc le port, sinon la connexion
    fonctionnera un jour sur deux.

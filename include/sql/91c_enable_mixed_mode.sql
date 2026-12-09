@@ -28,12 +28,12 @@ GO
 /* ============================================================================
    WAY 1 - the GUI (recommended: no restart of the wrong service)
    ----------------------------------------------------------------------------
-   SSMS -> right-click the instance (KHALEDKAMMOUN\SQLEXPRESS01)
+   SSMS -> right-click the instance (your-PC\SQLEXPRESS01 : see @@SERVERNAME)
         -> Properties -> Security
         -> Server authentication: "SQL Server and Windows Authentication mode"
         -> OK
    Then restart the engine service (PowerShell, ELEVATED):
-        Restart-Service 'MSSQL$SQLEXPRESS01' -Force
+        Restart-Service 'MSSQL$SQLEXPRESS01' -Force     # MSSQL$<your instance>
    ============================================================================ */
 
 /* ============================================================================
@@ -48,7 +48,7 @@ GO
 --      N'HKEY_LOCAL_MACHINE',
 --      N'SOFTWARE\Microsoft\Microsoft SQL Server\MSSQLServer\LoginMode';
 -- GO
--- then, in an ELEVATED PowerShell:   Restart-Service 'MSSQL$SQLEXPRESS01' -Force
+-- then, in an ELEVATED PowerShell:   Restart-Service 'MSSQL$SQLEXPRESS01' -Force     # MSSQL$<your instance>
 
 /* ============================================================================
    AFTER THE RESTART - verify, in this order

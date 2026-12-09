@@ -68,13 +68,14 @@ GO
 /* ============================================================================
    HOW TO READ IT
    ----------------------------------------------------------------------------
-   1. Section A: does `nom_instance` = SQLEXPRESS01 and version 17?
+   1. Section A: is `nom_instance` the instance you installed (SQLEXPRESS or
+                 SQLEXPRESS01, depending on the installer) and is the version the expected one?
         NO  -> another SQL Server owns port 1433 (typically the 2022 media used
                for SSAS installed a default instance). Then EITHER put the logins
-               on that instance, OR give 1433 back to SQLEXPRESS01:
+               on that instance, OR give 1433 back to the instance you want to use:
                  SQL Server Configuration Manager -> the OTHER instance ->
                  Protocols -> TCP/IP -> IPAll -> TcpPort = 14330 (or TCP disabled),
-                 and SQLEXPRESS01 -> IPAll -> TcpPort = 1433, Dynamic = empty.
+                 and the instance you keep -> IPAll -> TcpPort = 1433, Dynamic = empty.
                Restart both services, then `astro dev stop` + `astro dev start`.
         YES -> go to point 2.
 
