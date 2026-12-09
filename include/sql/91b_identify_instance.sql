@@ -14,6 +14,24 @@
         login fails with 18456, whatever the password)
    ============================================================================ */
 
+PRINT '=== 0. WHICH instance am I typing this into? =========================';
+-- The identity of the instance you are CONNECTED to. Compare it with what
+-- Airflow reaches: if two SQL Server instances exist, port 1433 may belong to
+-- the other one, and every login created here is invisible there.
+SELECT @@SERVERNAME                          AS instance_connectee,
+       SERVERPROPERTY('InstanceName')        AS nom_instance,        -- NULL = default instance
+       SERVERPROPERTY('IsIntegratedSecurityOnly') AS windows_only,   -- 1 = SQL logins refused
+       (SELECT local_tcp_port FROM sys.dm_exec_connections
+         WHERE session_id = @@SPID)          AS port_de_cette_connexion;
+GO
+
+-- The instance actually listening on 1433, read from SQL Server itself.
+-- If this returns a different instance name than the one above, that is the bug.
+PRINT '=== 0 bis. who owns TCP 1433? ========================================';
+SELECT @@SERVERNAME AS instance_qui_repond_sur_1433
+WHERE EXISTS (SELECT 1 FROM sys.dm_tcp_listener_states WHERE port = 1433);
+GO
+
 PRINT '=== A. who am I talking to? ==========================================';
 SELECT @@SERVERNAME                        AS serveur,
        SERVERPROPERTY('InstanceName')      AS nom_instance,      -- NULL = default instance

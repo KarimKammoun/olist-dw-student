@@ -721,6 +721,118 @@ exit                                              # on ressort
 Le prompt change : `PS C:\...>` (Windows) devient `astro@<id>:/usr/local/airflow$`
 (conteneur). C'est le repère à surveiller. Tant que tu vois `PS`, tu es sur Windows.
 
+### 1.2 quater « toutes mes requêtes SQL renvoient 0 »
+
+Symptôme : après avoir exécuté les requêtes de contrôle (§1.2, §1.2 bis), **toutes** renvoient
+`0` — y compris `SERVERPROPERTY('IsIntegratedSecurityOnly')` (censé valoir `1` ou `0`) et
+`PWDCOMPARE`.
+
+**Une propriété du serveur ne peut pas valoir 0 par hasard.** Deux explications seulement.
+
+#### A. La requête n'a pas été exécutée (le cas le plus fréquent)
+
+`0` est la valeur affichée par l'onglet **Messages** de SSMS quand aucune instruction n'a
+tourné : script vide, sélection partielle, ou `F5` sur une zone sans requête.
+
+Vérifie que tu obtiens bien une **grille de résultats** (onglet *Results*, pas *Messages*) :
+
+```sql
+SELECT @@SERVERNAME AS instance, SERVERPROPERTY('IsIntegratedSecurityOnly') AS windows_only;
+```
+
+- Une grille avec deux colonnes → tu es bon endroit, continue en B.
+- `Command(s) completed successfully` ou un onglet vide → la requête n'a pas été exécutée.
+
+#### B. Tu regardes le résultat d'une AUTRE requête
+
+Le `0` peut venir d'un `SELECT COUNT(*)` ou d'un `@@ROWCOUNT` resté à l'écran. Recharge
+l'onglet avec `Ctrl+Shift+R` (nouvelle requête) avant de relancer.
+
+#### Le test qui lève le doute : écrire dans une table de contrôle
+
+```sql
+USE master;
+DROP TABLE IF EXISTS dbo._diag;
+CREATE TABLE dbo._diag (k VARCHAR(50), v VARCHAR(200));
+INSERT INTO dbo._diag VALUES
+  ('instance',      CAST(@@SERVERNAME AS VARCHAR(200))),
+  ('port_1433',     CAST((SELECT local_tcp_port FROM sys.dm_exec_connections
+                          WHERE session_id = @@SPID) AS VARCHAR(50))),
+  ('windows_only',  CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS VARCHAR(50))),
+  ('logins',        CAST((SELECT COUNT(*) FROM sys.server_principals
+                          WHERE name IN ('olist_ingest_login','olist_dbt_login')) AS VARCHAR(50)));
+SELECT * FROM dbo._diag;
+```
+
+Attendu typiquement :
+
+| k | v |
+|---|---|
+| `instance` | `KHALE\SQLEXPRESS` (ton instance) |
+| `port_1433` | `1433` |
+| `windows_only` | `1` si le mode mixte est désactivé, `0` sinon |
+| `logins` | `2` si les deux logins existent sur **cette** instance, `0` sinon |
+
+> **Le cas `logins = 0` est révélateur.** Si les deux logins sont absents de l'instance à
+> laquelle tu es connecté, alors **ce n'est pas l'instance qui répond sur 1433** : tu as créé
+> (ou réparé) les logins sur une autre instance. C'est le scénario de la section suivante.
+
+### 1.2 quinquies Deux instances SQL Server : la cause cachée
+
+Un PC peut avoir **plusieurs instances** : `SQLEXPRESS` (installée par `winget` ou le
+programme d'installation) et une instance par défaut, souvent installée avec les outils
+**SSAS / Power BI / Visual Studio**. Une seule peut tenir le port **1433** : celle qui le
+tient est celle que Docker joint — et ce n'est pas forcément celle où tu tapes tes requêtes.
+
+Symptôme typique : `91a_fix_logins.sql` s'exécute sans erreur, les `EXECUTE AS` prouvent que
+les droits sont bons, **et Airflow reçoit toujours `18456`**.
+
+#### Diagnostic en deux requêtes
+
+1. Dans SSMS, **sur la connexion que tu utilises** :
+
+```sql
+SELECT @@SERVERNAME AS instance_connectee,
+       (SELECT local_tcp_port FROM sys.dm_exec_connections WHERE session_id = @@SPID) AS port;
+```
+
+2. **La même connexion** en forçant TCP 1433 : dans SSMS, *Connect → Database Engine*,
+   **Server name** = `localhost,1433` (la virgule force TCP), Windows Authentication.
+
+```sql
+SELECT @@SERVERNAME AS instance_sur_1433,
+       SERVERPROPERTY('InstanceName') AS nom_instance;
+```
+
+| Résultat | Verdict |
+|---|---|
+| `instance_connectee` = `instance_sur_1433` | une seule instance : le problème est ailleurs (§1.2, §1.2 bis) |
+| **noms différents** | **deux instances** : les logins ont été créés sur la mauvaise |
+
+Depuis PowerShell, pour la liste brute des instances et des ports :
+
+```powershell
+Get-Service | Where-Object Name -like 'MSSQL*' | Select-Object Name, Status
+Get-NetTCPConnection -LocalPort 1433 -State Listen | Select-Object LocalAddress, LocalPort, OwningProcess
+Get-Process -Id (Get-NetTCPConnection -LocalPort 1433 -State Listen).OwningProcess | Select-Object Id, Path
+```
+
+Le `Path` du processus dit tout : `...MSSQL15.SQLEXPRESS...` = instance `SQLEXPRESS` ;
+`...MSSQL17.MSSQLSERVER...` = instance **par défaut**, probablement celle du cours SSAS.
+
+#### Correction
+
+Le plus simple : **exécuter `include/sql/91a_fix_logins.sql` sur l'instance qui tient 1433**,
+c'est-à-dire en se connectant avec **Server name = `localhost,1433`**. Les logins et les
+droits seront alors créés là où Airflow regarde.
+
+Si tu préfères garder les logins sur l'autre instance : rends le port 1433 à celle que tu
+veux utiliser (SQL Server Configuration Manager → *Protocols* → *TCP/IP* → *IPAll* →
+`TcpPort`), et laisse l'autre sur un port différent (`14330`) ou désactive son TCP.
+
+Après la correction, `diagnose.py` doit passer de `FAILED ... 18456` à
+`OK MsSqlHook connected`.
+
 ### 1.3 `.env` ne contient aucun mot de passe (et ce n'est pas un problème)
 
 Question fréquente : « le `.env` ne contient pas le mot de passe ». **C'est normal et

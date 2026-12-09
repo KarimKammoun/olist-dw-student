@@ -107,3 +107,24 @@ PRINT '--- 6. after ---------------------------------------------------------';
 SELECT name, is_disabled FROM sys.server_principals
 WHERE name IN ('olist_ingest_login', 'olist_dbt_login');
 GO
+
+/* ---------------------------------------------------------- 7. what this script does NOT prove
+   EXECUTE AS and the GRANT checks above only prove the USERS and the GRANTS
+   inside this database. They do NOT authenticate the logins over TCP, so they
+   can all succeed while Airflow still receives 18456.
+
+   The real test is a separate connection to THIS instance over TCP, with the
+   same login and password Airflow uses. Two ways:
+
+   a) SSMS > Connect > Database Engine
+        Server name    : localhost,1433        (the comma forces TCP 1433)
+        Authentication : SQL Server Authentication
+        Login          : olist_ingest_login
+        Password       : OlistIngest2026!
+      If SSMS also refuses, the password or the mixed mode is wrong.
+      If SSMS accepts but Airflow refuses, then port 1433 is served by ANOTHER
+      instance: run 91b_identify_instance.sql and compare @@SERVERNAME.
+
+   b) in PowerShell (SQL Server 2022/2025 tools):
+        sqlcmd -S localhost,1433 -U olist_ingest_login -P "OlistIngest2026!" -d OlistDW -C -Q "SELECT SUSER_NAME(), DB_NAME()"
+   ---------------------------------------------------------------------------- */
