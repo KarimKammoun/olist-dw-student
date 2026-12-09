@@ -1047,10 +1047,81 @@ Les trois causes de lenteur, dans l'ordre : `geolocation` (deux tiers du volume)
 | Le DAG n'apparaît pas dans l'UI | erreur d'import Python | `astro dev logs --scheduler`, et lire la trace |
 | `load_to_raw` échoue : « These columns … are missing in raw.<table> » | le fichier a des colonnes que la table n'a pas | corriger `include/sql/raw/<table>.sql`, puis `DROP TABLE raw.<table>;`, puis relancer |
 | Une colonne corrigée n'apparaît pas | `CREATE TABLE` ne modifie pas une table existante | `DROP TABLE raw.<table>;` + relancer le DAG |
-| `check_rows` échoue : nombres différents | chargement partiel (une transaction est annulée en cas d'erreur) | relire le log de `load_to_raw` |
+| `check_rows` échoue : `Row counts differ` | deux exécutions en parallèle, ou chargement interrompu | §2.1 : un seul run, `TRUNCATE`, relancer |
 | Le DAG `run_all_raw_loads` échoue | au moins un des neuf a échoué | ouvrir la branche rouge dans la Graph view |
 
 ---
+
+### 2.1 `ValueError: Row counts differ` dans `check_rows`
+
+Erreur complète :
+
+```
+[2026-12-09 10:29:00] ERROR - Task failed with exception
+ValueError: Row counts differ
+  File "/usr/local/airflow/dags/load_raw_payments.py", line 71 in check_rows
+```
+
+La tâche `check_rows` a compté les lignes **réellement présentes** dans `raw.<table>` et les a
+comparées à ce que `load_to_raw` a envoyé. Les deux nombres diffèrent : le chargement a donc
+été perturbé.
+
+**Cause n°1 (de loin la plus fréquente) : deux exécutions du même DAG en parallèle.**
+
+Typiquement : `run_all_raw_loads` a déclenché `load_raw_payments`, et le DAG
+`load_raw_payments` a **aussi** été déclenché à la main. Les deux exécutions font
+`TRUNCATE TABLE` puis insèrent : l'une tronque pendant que l'autre insère, et le total ne
+tombe jamais juste.
+
+**Cause n°2 : exécution interrompue.** Un redémarrage de Docker, un `astro dev restart`, ou un
+clic sur *Mark as failed* au milieu du `load_to_raw` laisse une table partiellement remplie.
+
+#### Vérifier la cause n°1 (30 secondes)
+
+Dans l'interface : **DAGs → `load_raw_payments` → onglet *Runs***.
+
+| Ce que tu vois | Diagnostic |
+|---|---|
+| **deux lignes** avec la même heure de début, ou des heures très proches | deux exécutions en parallèle : c'est la cause |
+| une seule ligne, dont la tâche `load_to_raw` a duré moins que les autres tables | exécution interrompue |
+
+En ligne de commande :
+
+```powershell
+cd C:\Users\khale\dev\olist-dw-student-main
+astro dev bash
+airflow dags list-runs -d load_raw_payments --state running | head
+exit
+```
+
+#### Correction
+
+1. **Arrêter** toute exécution en cours : dans l'onglet *Runs*, clic sur ▶︎ des autres runs
+   → *Mark as failed* (ou attendre la fin).
+2. **Vider la table** : la tâche `truncate_table` le fait déjà au début du prochain run, mais
+   on peut le faire à la main pour être sûr :
+
+```sql
+TRUNCATE TABLE raw.payments;
+```
+
+3. **Relancer un seul run** : `load_raw_payments` → ▶︎ *Trigger*. Un seul clic.
+
+Le DAG repart de zéro : `TRUNCATE` → `INSERT` par lots de 1 000 → `check_rows` doit cette
+fois afficher deux nombres identiques :
+
+```
+written: 103,886 | in raw.payments: 103,886
+```
+
+#### Pourquoi cela ne doit plus arriver
+
+Depuis cette version, **les 10 DAGs portent `max_active_runs=1`** : Airflow refuse de créer
+une deuxième exécution tant que la première tourne. Le message d'erreur lui-même a été
+amélioré : il nomme la table, les deux nombres, et les deux causes possibles.
+
+> **Ne lance jamais `run_all_raw_loads` *et* les DAGs individuels en même temps.** Choisis
+> l'un ou l'autre : `run_all_raw_loads` déclenche les neuf à ta place.
 
 ## 3. dbt
 

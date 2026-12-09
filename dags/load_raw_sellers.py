@@ -35,6 +35,8 @@ EXPECTED_ROWS = 3095      # reference count (documented in _sources.yml), printe
     start_date=datetime(2025, 1, 1),
     schedule=None,          # no automatic run: trigger it from the Airflow UI
     catchup=False,
+    max_active_runs=1,        # one run at a time: two runs would fight over TRUNCATE/
+                              # INSERT (raw.<table> must be loaded by a single run)
     template_searchpath=[str(SQL_DIR)],   # where the .sql files are searched (the include folder)
     tags=["olist", "raw", "csv"],
 )
@@ -68,7 +70,12 @@ def load_raw_sellers():
         rows_in_db = count_rows(TABLE)
         print(f"written: {rows_written:,} | in raw.{TABLE}: {rows_in_db:,}")
         if rows_in_db != rows_written:
-            raise ValueError("Row counts differ")
+            raise ValueError(
+                f"Row counts differ on raw.{TABLE}: written {rows_written:,}, "
+                f"found {rows_in_db:,} in the table. Two causes:\n"
+                f"  1. two runs of this DAG at the same time (double load): wait for the\n"
+                f"     other run, or clear this one; max_active_runs=1 prevents new ones;\n"
+                f"  2. the load was interrupted: TRUNCATE then run the DAG again.")
 
     # dependencies: find -> create_table -> truncate_table -> load_to_raw -> check_rows
     path = find()
