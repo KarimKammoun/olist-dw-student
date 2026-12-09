@@ -2,9 +2,19 @@
 
 Chaque ligne suit le même schéma : **symptôme exact → cause → correction**.
 
+> **Les chemins cités sont des exemples.** Le projet fonctionne dans **n'importe quel
+> dossier**, y compris `C:\Users\<toi>\dev\olist-dw-student-main`. Ce qui compte :
+> être **à la racine** (le dossier qui contient `Dockerfile`) et **hors d'un dossier
+> synchronisé** (OneDrive). Remplace les chemins par les tiens.
+
 ---
 
 ## 0. Docker et la construction de l'image
+
+> **Avant tout : adapte les chemins.** Les guides citent `C:\dev\olist-dw-student`. **Le
+> chemin exact n'a aucune importance** : ce qui compte est d'être **à la racine du projet**
+> (le dossier qui contient `Dockerfile`) et **hors d'un dossier synchronisé**. Un dossier
+> comme `C:\Users\<toi>\dev\olist-dw-student-main` convient parfaitement.
 
 | Symptôme | Cause | Correction |
 |---|---|---|
@@ -142,6 +152,29 @@ Docker Desktop rend les dossiers du PC visibles dans ses conteneurs par un parta
 dossiers. Si l'ordre de création d'un dossier est refusé alors que la création d'un fichier
 passe, c'est **ce partage** qui est en cause, pas les permissions NTFS.
 
+#### Correction 0 — supprimer les conteneurs fantomes de l'ANCIEN chemin
+
+Si tu as **deplace** le projet (par exemple de `C:\dev\...` vers
+`C:\Users\<toi>\dev\...`), il reste des conteneurs crees pour l'ancien chemin. Ils
+n'apparaissent pas dans `astro dev ps` mais ils bloquent le nom des conteneurs et des
+volumes, et le message d'erreur peut continuer a citer **l'ancien dossier**. A faire une fois,
+apres le deplacement :
+
+```powershell
+cd <le NOUVEAU dossier du projet>
+astro dev stop
+docker ps -a --filter "name=olist-dw" --format "{{.Names}}`t{{.Status}}"
+```
+
+S'il en reste (statut `Exited` ou `Created`) :
+
+```powershell
+docker rm -f (docker ps -aq --filter "name=olist-dw")
+```
+
+Puis reprends a la correction 1. **Ne lance jamais `astro dev kill`** : il supprime la base
+Airflow, donc les connexions `mssql_raw` et `mssql_dbt` (a recreer ensuite).
+
 #### Correction 1 — accorder l'accès au partage (le plus probable)
 
 1. Docker Desktop → icône **⚙ Settings** → **Resources** → **File sharing**.
@@ -170,7 +203,7 @@ docker run --rm -v "C:\dev\olist-dw-student-main:/projet" alpine mkdir /projet/t
 
 - **Aucun message** → Docker peut créer le dossier, `astro dev start` va passer.
 - **`permission denied`** ou **`Access is denied`** → le problème est bien le partage :
-  reprends la correction 1, ou déplace le projet sur un disque **local** (`C:`, pas `D:`
+  reprends la correction 2, ou déplace le projet sur un disque **local** (`C:`, pas `D:`
   amovible, pas un dossier synchronisé).
 
 ```powershell
@@ -191,24 +224,27 @@ Get-ChildItem -Force -Directory | Select-Object Name, Attributes
 
 #### Correction 4 — repartir d'un dossier vraiment neuf
 
-Si les trois corrections échouent, c'est que ce dossier `C:\dev\olist-dw-student-main` est
+Si les corrections 2 et 3 échouent, c'est que ce dossier est
 dans un état que Windows ne veut plus modifier (extraction interrompue, ACL héritées,
 dossier verrouillé par un antivirus). Un dossier neuf, créé par Windows lui-même, règle
 alors définitivement le cas :
 
 ```powershell
-# 1. garder .env (il n'est pas dans l'archive) et les donnees deja chargees si besoin
-Copy-Item C:\dev\olist-dw-student-main\.env C:\dev\.env.sauvegarde
+# 0. adapte $Projet a TON chemin (le dossier qui contient Dockerfile)
+$Projet = "C:\Users\khale\dev\olist-dw-student-main"
+
+# 1. garder .env (il n'est dans aucun ZIP)
+Copy-Item "$Projet\.env" "$env:USERPROFILE\dev\.env.sauvegarde"
 
 # 2. recreer un dossier neuf a partir du dernier ZIP
-Remove-Item C:\dev\olist-dw-student-main -Recurse -Force
-Expand-Archive -Path "$env:USERPROFILE\Downloads\olist-dw-student-main.zip" -DestinationPath C:\dev -Force
+Remove-Item $Projet -Recurse -Force
+Expand-Archive -Path "$env:USERPROFILE\Downloads\olist-dw-student-main.zip" -DestinationPath (Split-Path $Projet) -Force
 
-# 3. remettre .env et demarrer
-cd C:\dev\olist-dw-student-main
-Copy-Item C:\dev\.env.sauvegarde .env
-docker run --rm -v "C:\dev\olist-dw-student-main:/projet" alpine mkdir /projet/tests
-Remove-Item .\tests -Recurse -Force
+# 3. remettre .env, verifier que Docker peut ecrire, demarrer
+cd $Projet
+Copy-Item "$env:USERPROFILE\dev\.env.sauvegarde" .env
+docker run --rm -v "${Projet}:/projet" alpine mkdir /projet/tests
+Remove-Item .\tests -Recurse -Force -ErrorAction SilentlyContinue
 astro dev start
 ```
 
@@ -292,6 +328,33 @@ puis la construction de l'image.
 On peut tout à fait utiliser le projet sans Git : l'archive contient **les 121 entrées** du
 dépôt, y compris les 9 fichiers de données (110 Mo). Une seule chose manque, comme avec un
 `git clone` : **`.env`** (il n'est pas versionné, `docs/06_ce_que_git_ignore.md`).
+
+#### Étape 0 — le bon dossier (à vérifier en premier)
+
+Le dossier **doit** être hors de toute synchronisation. `C:\Users\<toi>\dev\...` convient
+**à condition** que `dev` ne soit pas lui-même synchronisé (OneDrive peut synchroniser tout le
+profil utilisateur, y compris `Bureau`, `Documents` et parfois le profil entier).
+
+```powershell
+cd <ton dossier de projet>
+$env:OneDrive
+(Get-Location).Path
+```
+
+- Si la 2ᵉ ligne commence par la valeur de la 1ʳᵉ → **le projet est synchronisé**, déplace-le
+  vers `C:\dev\olist-dw-student-main` (hors profil).
+- Sinon, c'est bon : Windows ne verrouille pas les fichiers.
+
+Vérifie aussi que l'accès est bien à toi :
+
+```powershell
+Get-Acl . | Select-Object Owner
+whoami
+```
+
+Les deux doivent désigner **ton** compte. S'ils diffèrent, un dossier extrait en
+administrateur peut appartenir à `Administrateurs` : c'est le cas où `mkdir` échoue alors que
+les fichiers s'écrivent.
 
 #### Étape 1 — extraire proprement
 
