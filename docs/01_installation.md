@@ -67,8 +67,23 @@ Ne jamais utiliser `-RemoteAddress Any` : SQL Server resterait exposé au résea
 ### 2.4 Vérifier
 
 ```powershell
-Test-NetConnection localhost -Port 1433     # TcpTestSucceeded : True
+Test-NetConnection localhost -Port 1433     # TcpTestSucceeded : True (mais voir la note)
 ```
+
+> **Attention, ce test ne suffit pas pour Docker.** `localhost` passe par l'interface de
+> bouclage (`::1` ou `127.0.0.1`) : il peut réussir alors que SQL Server n'écoute **que** en
+> local, et Docker ne peut alors pas le joindre. Le vrai test utilise l'adresse réseau de la
+> machine :
+>
+> ```powershell
+> Get-NetIPAddress -AddressFamily IPv4 |
+>   Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+>   Select-Object InterfaceAlias, IPAddress
+> Test-NetConnection 192.168.1.20 -Port 1433      # remplace par TON adresse
+> ```
+>
+> `False` ici alors que `localhost` est `True` = SQL Server n'écoute qu'en local
+> (`docs/05_depannage.md` §1.0, étape 1 bis).
 
 Dans SSMS : *Connect → Database Engine*, serveur **`localhost,1433`** (la virgule force
 TCP), authentification **SQL Server**, login `olist_ingest_login`.
@@ -174,7 +189,7 @@ exit
 ## 6. Checklist de fin d'installation
 
 - [ ] `docker ps` répond
-- [ ] `Test-NetConnection localhost -Port 1433` → `True`
+- [ ] `Test-NetConnection <adresse LAN> -Port 1433` → `True` (le test sur `localhost` ne suffit pas pour Docker, voir §2.4)
 - [ ] SSMS sur `localhost,1433` avec `olist_ingest_login` → `OlistDW`
 - [ ] `astro dev start` → `http://localhost:8080` s'ouvre
 - [ ] connexions `mssql_raw` et `mssql_dbt` créées, **Test** vert

@@ -485,6 +485,34 @@ exit
 | `resolve:` échoue (`Name or service not known`) | `host.docker.internal` n'est pas connu du conteneur → `astro dev restart` |
 | `resolve:` ok mais `Connection refused` / `timed out` | SQL Server ne répond pas sur 1433 → étapes 2 et 3 |
 
+#### Étape 1 bis — le test décisif : SQL Server OU Docker en cause ?
+
+`Test-NetConnection localhost -Port 1433` **ne prouve rien** pour Docker : `localhost` passe
+par l'interface de bouclage (`::1`, `127.0.0.1`) et peut réussir alors que SQL Server
+n'accepte **que** le local. Le test qui compte prend l'adresse de la machine sur le réseau :
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4 |
+  Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+  Select-Object InterfaceAlias, IPAddress
+```
+
+Note l'adresse de ta carte réseau (par exemple `192.168.1.20`), puis :
+
+```powershell
+Test-NetConnection 192.168.1.20 -Port 1433        # remplace par TON adresse
+```
+
+| Résultat | Verdict | Suite |
+|---|---|---|
+| `TcpTestSucceeded : True` **et** l'étape 1 (conteneur) dit `tcp ok` | tout va bien côté réseau | le problème est l'authentification → §1.2 |
+| `True` ici mais `refused`/`timed out` depuis le conteneur | SQL Server écoute, c'est **Docker** qui n'atteint pas la machine | redémarrer Docker Desktop, puis revoir `host.docker.internal` |
+| **`False`** ici | SQL Server **n'écoute pas** sur le réseau : il est limité au bouclage | étapes 2 et 3 |
+
+Si `Test-NetConnection` sur l'adresse LAN affiche `False` **alors que** `Test-NetConnection
+localhost` affiche `True`, tu as la preuve que SQL Server n'écoute qu'en local : c'est
+exactement le cas que corrige l'étape 3.
+
 #### Étape 2 — SQL Server écoute-t-il vraiment sur 1433, et pas seulement en local ?
 
 C'est la cause la plus fréquente sur SQL Server **Express**. Depuis Windows :
@@ -548,6 +576,71 @@ Si le nom se résout, le port répond, mais le login est refusé (`18456` **cett
 | La connexion a disparu de l'UI | `astro dev kill` supprime la base Airflow | recréer `mssql_raw` et `mssql_dbt` |
 
 ---
+
+### 1.2 Prouver le mode d'authentification (SQL Server refuse les logins SQL)
+
+Si l'étape 1 dit `tcp ok` mais que le *Test* échoue, la cause est presque toujours le **mode
+d'authentification** : SQL Server n'accepte que les comptes Windows, et un login SQL comme
+`olist_ingest_login` est refusé (`18456`).
+
+**Ce n'est pas le mot de passe.** Et ce n'est **pas** `.env` : voir §1.3.
+
+Dans SSMS, en **Windows Authentication**, exécute :
+
+```sql
+SELECT SERVERPROPERTY('IsIntegratedSecurityOnly') AS windows_only;
+-- 1 = SEULEMENT Windows  -> les logins SQL sont refuses, c'est la cause
+-- 0 = mode mixte OK
+```
+
+Si c'est `1`, deux façons de corriger :
+
+**A. par l'interface** (recommandé) : SSMS → clic droit sur l'instance → **Properties** →
+**Security** → **SQL Server and Windows Authentication mode** → OK, puis redémarrer le
+service :
+
+```powershell
+Restart-Service 'MSSQL$SQLEXPRESS' -Force      # remplace par TON nom d'instance
+```
+
+**B. par le registre** (sans interface) : `include/sql/91c_enable_mixed_mode.sql`, qui
+contient la procédure et la vérification.
+
+Après le redémarrage, vérifie que le login est **activé** (et non *Disabled*) :
+
+```sql
+SELECT name, is_disabled FROM sys.server_principals
+WHERE name IN ('olist_ingest_login','olist_dbt_login');   -- is_disabled = 0
+```
+
+Puis, dans Airflow, **Test** sur `mssql_raw`. S'il passe, c'était bien le mode
+d'authentification.
+
+### 1.3 `.env` ne contient aucun mot de passe (et ce n'est pas un problème)
+
+Question fréquente : « le `.env` ne contient pas le mot de passe ». **C'est normal et
+volontaire.**
+
+| Où vit quoi | Contenu |
+|---|---|
+| `.env` | réglages Airflow uniquement : `TEST_CONNECTION=Enabled`, délais d'import des DAGs |
+| **connexions Airflow** (`mssql_raw`, `mssql_dbt`) | **host, port, base, login, mot de passe** |
+| `.env` **optionnel** (méthode C) | `AIRFLOW_CONN_MSSQL_RAW=...` si tu veux définir la connexion par variable |
+
+Preuve que le mot de passe est bien là où il faut :
+
+```powershell
+astro dev bash
+airflow connections list --output table | grep -i mssql
+exit
+```
+
+La colonne du mot de passe doit afficher la valeur (tronquée). Si elle est vide, c'est le
+formulaire de la connexion qui est incomplet — pas `.env`.
+
+`.env` ne doit **jamais** contenir les mots de passe SQL : il est lu par Airflow au démarrage,
+mais les connexions, elles, vivent dans la base Airflow (recréées par
+`docs/07_connexions_airflow.md`).
 
 ## 2. Airflow et les DAGs
 
