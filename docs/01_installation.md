@@ -128,6 +128,11 @@ astro dev start                    # première fois : quelques minutes
 
 Bouton **Test** → message vert → **Save**.
 
+> **Mots de passe oubliés ?** Ils ne sont pas dans le dépôt et ne peuvent pas être relus
+> (SQL Server ne stocke qu'un hachage). Exécute `include/sql/91a_fix_logins.sql` : il les
+> remet à `OlistIngest2026!` et `OlistDbt2026!`. Détail :
+> `docs/07_connexions_airflow.md` §0.
+
 > `Extra` doit rester **vide** : les opérateurs utilisent le driver `pymssql`, qui refuse
 > les options ODBC (`TrustServerCertificate`, `driver`…) avec un message
 > `connect() got an unexpected keyword argument`.

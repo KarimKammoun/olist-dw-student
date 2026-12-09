@@ -6,6 +6,69 @@
 
 ---
 
+## 0. Tu ne te souviens plus des mots de passe ?
+
+**Ils ne peuvent pas être retrouvés.** SQL Server ne stocke pas le mot de passe : il stocke
+un **hachage**, à sens unique. Aucune requête, aucun script, aucune interface ne peut te
+redonner le mot de passe d'origine. Ce n'est pas une limite du projet, c'est le
+fonctionnement normal d'un serveur de base de données.
+
+**Ce n'est pas grave** : tu n'as pas besoin de l'ancien. Tu vas en **fixer un nouveau**, et
+c'est le même effort.
+
+### Les remettre à une valeur connue
+
+Ouvre `include/sql/91a_fix_logins.sql` dans SSMS, puis :
+
+1. connecte-toi en **Windows Authentication** (pas besoin de mot de passe pour ça) ;
+2. exécute le script entier (`F5`).
+
+Il fait dans l'ordre : il affiche l'état des deux logins, les recrée s'ils manquent, met leur
+mot de passe à une valeur connue, les débloque, puis restaure les utilisateurs et les droits
+dans `OlistDW`. Il est **rejouable** sans erreur.
+
+Les valeurs que le script installe sont écrites dans le fichier lui-même :
+
+| Login | Mot de passe posé par le script |
+|---|---|
+| `olist_ingest_login` | `OlistIngest2026!` |
+| `olist_dbt_login` | `OlistDbt2026!` |
+
+> ⚠️ **Ces deux valeurs sont publiques** : le dépôt GitHub est public, donc n'importe qui peut
+> les lire. Elles ne sont acceptables que parce que ton SQL Server Express n'écoute qu'en
+> local (pare-feu limité à `LocalSubnet` et aux réseaux Docker, voir
+> `docs/01_installation.md` §2.3). Si tu veux plus de sécurité, ouvre le script et remplace
+> les deux valeurs par les tiennes **avant** de l'exécuter — puis mets les mêmes dans les
+> connexions Airflow.
+>
+> Ne mets **jamais** ces identifiants sur un serveur accessible depuis Internet.
+
+### Vérifier que ça a marché
+
+Dans SSMS, avec **SQL Server Authentication** :
+
+```
+Serveur : localhost,1433
+Login   : olist_ingest_login
+Mot de passe : OlistIngest2026!
+```
+
+```sql
+SELECT SUSER_NAME(), DB_NAME();   -- olist_ingest_login | OlistDW
+```
+
+Si `DB_NAME()` renvoie `master` au lieu de `OlistDW`, l'utilisateur manque dans la base :
+le script `91a` le recrée, relance-le.
+
+Puis, dans Airflow, mets ce mot de passe dans la connexion `mssql_raw` (§1 ci-dessous), et
+`OlistDbt2026!` dans `mssql_dbt`.
+
+> **Un seul mot de passe à retenir par usage** : `olist_ingest_login` écrit dans `raw`,
+> `olist_dbt_login` construit `staging` et `marts`. Ce sont deux comptes différents **exprès** :
+> si l'un fuite, l'autre reste protégé.
+
+---
+
 ## 1. Les recréer (2 minutes)
 
 Dans **http://localhost:8080** → **Admin** → **Connections** → bouton **+** (Add Connection).
@@ -19,7 +82,7 @@ Dans **http://localhost:8080** → **Admin** → **Connections** → bouton **+*
 | Host | `host.docker.internal` |
 | Schema | `OlistDW` |
 | Login | `olist_ingest_login` |
-| Password | *(le mot de passe choisi pour `olist_ingest_login`)* |
+| Password | `OlistIngest2026!` — ou celui que tu as mis au §0 |
 | Port | `1433` |
 | Extra | **vide — ne rien écrire** |
 
@@ -34,7 +97,7 @@ Dans **http://localhost:8080** → **Admin** → **Connections** → bouton **+*
 | Host | `host.docker.internal` |
 | Schema | `OlistDW` |
 | Login | `olist_dbt_login` |
-| Password | *(l'autre mot de passe)* |
+| Password | `OlistDbt2026!` — ou celui que tu as mis au §0 |
 | Port | `1433` |
 | Extra | **vide — ne rien écrire** |
 
@@ -141,20 +204,21 @@ airflow:
       conn_host: host.docker.internal
       conn_schema: OlistDW
       conn_login: olist_ingest_login
-      conn_password: TON_MOT_DE_PASSE_1
+      conn_password: OlistIngest2026!
       conn_port: 1433
     - conn_id: mssql_dbt
       conn_type: mssql
       conn_host: host.docker.internal
       conn_schema: OlistDW
       conn_login: olist_dbt_login
-      conn_password: TON_MOT_DE_PASSE_2
+      conn_password: OlistDbt2026!
       conn_port: 1433
 ```
 
-Remplace `TON_MOT_DE_PASSE_1` et `TON_MOT_DE_PASSE_2` par les deux mots de passe choisis
-lors de la création des logins. Pas d'`extra` : surtout ne pas en ajouter (voir le piège du
-tableau plus haut).
+Ces deux valeurs sont celles que `include/sql/91a_fix_logins.sql` installe (§0). Si tu en as
+mis d'autres, remplace-les ici **et** dans SQL Server, sinon le *Test* échouera en
+`Login failed (18456)`. Pas d'`extra` : surtout ne pas en ajouter (voir le piège du tableau
+plus haut).
 
 Puis :
 

@@ -1,8 +1,23 @@
 /* ============================================================================
-   Fix the two SQL logins used by Airflow  (run in SSMS, USE master, as admin)
+   Set the two SQL login passwords to KNOWN values  (SSMS, USE master, as admin)
    ============================================================================
-   Symptom: the connection mssql_dbt fails in Airflow ("Login failed for user
-   'olist_dbt_login'") while mssql_raw works.
+   USE THIS WHEN: you do not remember the passwords any more (new PC, the
+   passwords were never written down, or the Airflow connections were lost).
+   They cannot be read back: SQL Server only stores a hash. This script SETS
+   them, it does not recover them.
+
+   SECURITY - READ THIS FIRST
+   This file is in a PUBLIC GitHub repository, so the two passwords below are
+   public: anyone can read them. They are for a LOCAL SQL Server Express that
+   listens on 127.0.0.1 only, which is the reason it is acceptable here. Two
+   rules if that is not enough for you:
+     1. change both passwords below before running (any 8+ character value),
+        and update the two Airflow connections with the same values;
+     2. never expose port 1433 to the Internet (see the firewall rule in
+        docs/01_installation.md 2.3: LocalSubnet + Docker only).
+
+   Originally written for: the connection mssql_dbt fails in Airflow ("Login
+   failed for user 'olist_dbt_login'") while mssql_raw works.
 
    Two independent things must be true, and they are checked here:
      1. the LOGIN exists at server level, is ENABLED, and the password is known
