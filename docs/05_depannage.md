@@ -1012,6 +1012,35 @@ mais les connexions, elles, vivent dans la base Airflow (recréées par
 
 ## 2. Airflow et les DAGs
 
+### 2.0 Un chargement qui « prend beaucoup de temps » — est-ce bloqué ?
+
+**Non, c'est le comportement normal.** Le total à charger est de **1 550 922 lignes**, dont
+**1 000 163** pour `geolocation` seule : le chargement complet prend **5 à 20 minutes** selon
+la machine, jamais quelques secondes. Détail, avec le temps par table :
+`docs/02_airflow.md` §1 bis.
+
+Comment distinguer « lent » de « bloqué » : ouvrir la tâche `load_to_raw` et lire l'onglet
+**Logs**.
+
+```
+Found olist_geolocation_dataset.parquet (17.4 MB)
+raw.geolocation: 1,000 / 1,000,163 rows sent       <- compteur toutes les 100 000 lignes
+```
+
+| Ce que tu vois | Verdict | Action |
+|---|---|---|
+| les compteurs augmentent | ça travaille | **attendre**, ne pas relancer |
+| compteur figé 10+ minutes | réellement bloqué | §2.1 ci-dessous |
+| aucune ligne `rows sent` | blocage à la lecture du fichier ou à la connexion | `SELECT COUNT(*) FROM raw.geolocation` dans SSMS |
+
+Les trois causes de lenteur, dans l'ordre : `geolocation` (deux tiers du volume), la
+**lecture** des gros JSON (15 à 37 Mo, plusieurs secondes avant la première insertion), et un
+**dossier synchronisé ou un antivirus** qui ralentit chaque accès aux 110 Mo de fichiers.
+
+**Ce qu'il ne faut pas faire** : lancer `run_all_raw_loads` *et* les 9 DAGs en même temps
+(double chargement), cliquer plusieurs fois sur *Trigger*, ou relancer après 5 minutes
+« parce que c'est long » (le `commit` est à la fin, on perd tout).
+
 | Symptôme | Cause | Correction |
 |---|---|---|
 | `DagBag import timeout for …/dbt_olist.py` | `target/` ou `dbt_packages/` dans `dags/` : Cosmos lit tout le projet | supprimer `dags/dbt/olist/target` et `dbt_packages`, ou travailler dans `/tmp/dbtsnap` |
