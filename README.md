@@ -226,7 +226,8 @@ astro dev logs --scheduler
 | `TLS handshake timeout` sur `astrocrpublic.azurecr.io` | Docker n'arrive pas au registre distant (réseau, VPN, antivirus) | relancer `astro dev restart` ; sinon `docs/05_depannage.md` §0 |
 | `dbt_olist` : beaucoup de modèles rouges | un modèle rouge rend rouges **tous ceux qui en dépendent** (la vue Grid trie les colonnes par ordre alphabétique, pas par dépendance) | `include/sql/09_check_dbt_models.sql` : message exact des 24 modèles + contrôle des **droits** (`docs/05_depannage.md` §3.0) |
 | `env_var: DBT_PASSWORD not found` | `dbt` lancé à la main dans le conteneur : Airflow ne met pas les mots de passe dans l'environnement | `export DBT_PASSWORD="OlistDbt2026!"` avant `dbt` (`docs/05_depannage.md` §3.0) |
-| `The SELECT permission was denied` / `CREATE VIEW permission denied` | droits manquants pour `olist_dbt_login` : **tous** les modèles échouent | section **0 bis** de `include/sql/09_check_dbt_models.sql`, puis `docs/05_depannage.md` §1.2.6 |
+| `The SELECT permission was denied on the object 'sql_expression_dependencies'` (229) | **tous les modèles `table`**, et **eux seuls**, échouent : il manque `VIEW DEFINITION` à `olist_dbt` | `include/sql/93_fix_sql_expression_dependencies.sql` (`docs/05_depannage.md` §3.2) |
+| `CREATE VIEW permission denied` | droits manquants pour `olist_dbt_login` : **tous** les modèles échouent | `include/sql/91a_fix_logins.sql` |
 | `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` |
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
 | `Login failed (18456)` (réseau OK dans `diagnose.py`) | mot de passe différent, login désactivé, ou mode Windows seul | `include/sql/91a_fix_logins.sql` traite les trois (`docs/05_depannage.md` §1.2.1) |

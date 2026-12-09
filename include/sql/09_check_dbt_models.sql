@@ -100,6 +100,19 @@ END TRY
 BEGIN CATCH
     PRINT '  SELECT sur raw            : ECHEC -> ' + ERROR_MESSAGE();
 END CATCH
+
+-- dbt-sqlserver reads this catalog view before rebuilding a TABLE model (it looks for
+-- the views depending on it). Without the right, the 8 marts fail with error 229 while
+-- the 9 staging views build fine: the most misleading dbt error of the project.
+BEGIN TRY
+    EXEC('SELECT TOP 1 * FROM sys.sql_expression_dependencies');
+    PRINT '  sys.sql_expression_depend.: OK';
+END TRY
+BEGIN CATCH
+    PRINT '  sys.sql_expression_depend.: ECHEC -> ' + ERROR_MESSAGE();
+    PRINT '        -> erreur 229 : il manque VIEW DEFINITION a olist_dbt.';
+    PRINT '        -> include/sql/93_fix_sql_expression_dependencies.sql';
+END CATCH
 GO
 
 /* --------------------------------------------------------------------------
