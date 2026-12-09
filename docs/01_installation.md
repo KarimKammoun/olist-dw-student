@@ -109,6 +109,7 @@ Vérification complète : `include/sql/02_verify_environment.sql`.
 ```powershell
 cd C:\dev\olist-dw-student
 Copy-Item .env.example .env        # active le bouton "Test" des connexions
+Get-Content .env | Select-String "TEST_CONNECTION"   # doit afficher ...=Enabled
 astro dev start                    # première fois : quelques minutes
 ```
 

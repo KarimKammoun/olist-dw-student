@@ -51,7 +51,7 @@ EXCLUDE_DIRS = {".git", "target", "dbt_packages", "logs", ".venv", "venv",
 
 # The long guides explain the code in prose: useful to a human, heavy for an AI that
 # only needs the code. They are listed but not pasted, unless --with-docs is given.
-DOC_PREFIXES = ("docs/GUIDE_COMPLET.md", "docs/0")
+DOC_PREFIXES = ("docs/GUIDE_COMPLET.md", "docs/0", "docs/06_")
 
 
 def tracked_files() -> list[str]:
