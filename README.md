@@ -220,7 +220,8 @@ astro dev logs --scheduler
 | `TLS handshake timeout` sur `astrocrpublic.azurecr.io` | Docker n'arrive pas au registre distant (réseau, VPN, antivirus) | relancer `astro dev restart` ; sinon `docs/05_depannage.md` §0 |
 | `Invalid column name` dans un test | fichier local plus ancien que le dépôt | `git diff --stat origin/main -- dags/dbt/olist` |
 | `Invalid object name 'marts.x'` | le modèle n'a jamais été construit (`SKIP` dans le build) | relancer `dbt build` |
-| `Login failed (18456)` | mot de passe oublié, changé, ou login désactivé | `include/sql/91a_fix_logins.sql` remet les mots de passe à `OlistIngest2026!` / `OlistDbt2026!` (`docs/07_connexions_airflow.md` §0) |
+| `Login failed (18456)` (réseau OK dans `diagnose.py`) | mot de passe différent, login désactivé, ou mode Windows seul | `include/sql/91a_fix_logins.sql` traite les trois (`docs/05_depannage.md` §1.2 bis) |
+| `No module named 'airflow'` sur `diagnose.py` | lancé dans PowerShell au lieu du conteneur | `astro dev bash` puis relancer (`docs/05_depannage.md` §1.2 ter) |
 | `Cannot open database (4060)` | le login n'a pas d'utilisateur dans `OlistDW` | `include/sql/91a_fix_logins.sql` |
 | `tcp_port` rouge dans `test_sql_connection` | TCP/IP désactivé ou port dynamique | `docs/01_installation.md` §2.1 (PowerShell **administrateur**) |
 | `20002 ... TDS server connection failed (host.docker.internal)` | FreeTDS ne joint pas SQL Server (le `18456` joint est un leurre, ce n'est pas le mot de passe) | `docs/05_depannage.md` §1.0 |

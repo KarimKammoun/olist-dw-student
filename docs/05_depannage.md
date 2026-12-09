@@ -653,6 +653,74 @@ WHERE name IN ('olist_ingest_login','olist_dbt_login');   -- is_disabled = 0
 Puis, dans Airflow, **Test** sur `mssql_raw`. S'il passe, c'était bien le mode
 d'authentification.
 
+### 1.2 bis `diagnose.py` : les 3 premières lignes sont vertes, `login refused (18456)`
+
+C'est **le** cas typique, et il est enfin sans ambiguïté :
+
+```
+OK  connection mssql_raw: host=host.docker.internal port=1433 database=OlistDW login=olist_ingest_login
+OK  ODBC Driver 18 for SQL Server installed          <- le pilote est la
+OK  host.docker.internal -> 192.168.65.254           <- le DNS est la
+OK  TCP port 1433 reachable                          <- LE RESEAU EST BON
+FAILED: login refused: ('28000', "[28000] [Microsoft][ODBC Driver 18 for SQL Server]
+        [SQL Server]Login failed for user 'olist_ingest_login'. (18456)")
+```
+
+Le raisonnement est direct : **la requête est arrivée jusqu'à SQL Server** (sinon on aurait
+`20002 TDS` ou `timed out`), et SQL Server a répondu « je ne connais pas cet utilisateur ».
+La cause est donc **dans SQL Server**, et il n'y en a que trois.
+
+| # | Cause | Test dans SSMS (en **Windows Authentication**, `USE master`) | Correction |
+|---|---|---|---|
+| 1 | **mode Windows seul** : seul un compte Windows est accepté | `SELECT SERVERPROPERTY('IsIntegratedSecurityOnly')` → `1` | §1.2 : passer en mode mixte + redémarrer le service |
+| 2 | **mot de passe différent** de celui de la connexion | `SELECT PWDCOMPARE('OlistIngest2026!', password_hash) FROM sys.sql_logins WHERE name='olist_ingest_login';` → `1` = identique | `include/sql/91a_fix_logins.sql` (ou corriger la connexion Airflow) |
+| 3 | **login désactivé ou verrouillé** | `SELECT name, is_disabled, LOGINPROPERTY(name,'IsLocked') FROM sys.server_principals WHERE name IN ('olist_ingest_login','olist_dbt_login');` | `91a` (débloque) ou `ALTER LOGIN ... ENABLE` |
+
+**La correction la plus rapide** : exécuter `include/sql/91a_fix_logins.sql` en entier dans
+SSMS. Il traite les trois causes d'un coup : il recrée le login s'il manque, **force** le mot
+de passe à `OlistIngest2026!` / `OlistDbt2026!`, débloque et réactive les deux logins, puis
+restaure l'utilisateur et les droits dans `OlistDW`.
+
+Puis, dans Airflow : **Admin → Connections → `mssql_raw` → Test**. Il passe si les mots de
+passe des connexions sont bien ceux posés par le script. Relance ensuite :
+
+```powershell
+cd C:\Users\khale\dev\olist-dw-student-main
+astro dev bash
+python include/olist_raw/diagnose.py
+exit
+```
+
+Attendu : `OK MsSqlHook connected as olist_ingest_login on OlistDW` puis
+`OK can create, fill and drop a table in raw`, et enfin `ALL CHECKS PASSED`.
+
+> **Ne cherche pas ailleurs.** Si `TCP port 1433 reachable` est vert, ni le pare-feu, ni
+> `host.docker.internal`, ni le port ne sont en cause. Toute modification de ces réglages est
+> du temps perdu.
+
+### 1.2 ter `No module named 'airflow'` en lançant `diagnose.py`
+
+```
+PS> python include/olist_raw/diagnose.py
+FAILED: connection 'mssql_raw' not found (No module named 'airflow')
+```
+
+Ce message est **trompeur** : la connexion existe. Ce qui manque est **Airflow** — le script a
+été lancé dans **PowerShell, sur Windows**, alors qu'Airflow n'est installé que **dans le
+conteneur**. Le script ne peut pas lire la connexion et affiche « connexion introuvable ».
+
+La règle : `diagnose.py` se lance **toujours** à l'intérieur du conteneur :
+
+```powershell
+cd C:\Users\khale\dev\olist-dw-student-main     # la racine du projet
+astro dev bash                                    # on entre dans le conteneur
+python include/olist_raw/diagnose.py              # ici Airflow existe
+exit                                              # on ressort
+```
+
+Le prompt change : `PS C:\...>` (Windows) devient `astro@<id>:/usr/local/airflow$`
+(conteneur). C'est le repère à surveiller. Tant que tu vois `PS`, tu es sur Windows.
+
 ### 1.3 `.env` ne contient aucun mot de passe (et ce n'est pas un problème)
 
 Question fréquente : « le `.env` ne contient pas le mot de passe ». **C'est normal et
